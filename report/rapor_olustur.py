@@ -298,8 +298,8 @@ g.append('<p>Bu çalışmadaki veri sınıf dengesizliği içerir: müşterileri
 
 g.append('<h2>3. Veri seti ve keşifsel veri analizi</h2>')
 g.append('<p>UCI Bank Marketing veri setinin [1, 2] yalnızca <i>bank-additional.csv</i> dosyası kullanıldı. Hedef değişken '
-         '<i>y</i> için "yes" pozitif sınıf (1), "no" negatif sınıftır (0). <i>duration</i> değişkeni görüşme bitmeden '
-         'bilinemediği için, model performansına bakılmadan bütün modellerden çıkarıldı. Veri, <i>y</i> oranı korunarak '
+         '<i>y</i> için "yes" pozitif sınıf (1), "no" negatif sınıftır (0). <i>duration</i> değişkeni görüşme başlamadan '
+         'önce bilinmediği için, model performansına bakılmadan bütün modellerden çıkarıldı. Veri, <i>y</i> oranı korunarak '
          've sabit seed ile %80/%20 bölündü; satır indeksleri <i>dataset_split.csv</i> dosyasına kaydedildi. Keşifsel '
          'analizin tamamı yalnızca geliştirme kümesinde yapıldı; test satırları bölmeden sonra bellekten silindi. '
          'Tablo 1 veri setini, Tablo 2 sayısal özelliklerin tanımlayıcı istatistiklerini özetler.</p>')
