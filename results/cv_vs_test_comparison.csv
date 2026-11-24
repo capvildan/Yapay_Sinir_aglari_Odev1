@@ -1,0 +1,6 @@
+asama,model,AP,ROC_AUC,F1
+"Dış CV (ortalama ± SD, n=3)",MLP_otomatik_arama,0.427 ± 0.034,0.761 ± 0.003,0.311 ± 0.058
+"Dış CV (ortalama ± SD, n=3)",LogisticRegression,0.432 ± 0.030,0.753 ± 0.008,0.327 ± 0.048
+"Nihai iç CV (ortalama ± SD, n=3)",MLP R3,0.415 ± 0.052,-,-
+Bağımsız test [%95 bootstrap GA],MLP_nihai_R3_seed_31035,"0.415 [0.329, 0.539]","0.766 [0.703, 0.825]","0.331 [0.224, 0.432]"
+Bağımsız test [%95 bootstrap GA],LogisticRegression,"0.389 [0.301, 0.504]","0.764 [0.701, 0.824]","0.310 [0.214, 0.409]"
