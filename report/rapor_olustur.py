@@ -400,8 +400,10 @@ g.append('<p>Çok Katmanlı Algılayıcı (MLP), girdileri bir veya daha fazla g
          'Ağırlıklar, bir kayıp fonksiyonunun gradyanı geri yayılımla hesaplanarak ve bir optimizer ile güncellenerek '
          'öğrenilir. MLP\'nin başarısı yalnızca mimariye değil, öğrenme oranı, optimizer, düzenlileştirme, ölçekleme ve '
          'eğitimin ne zaman durdurulduğu gibi çok sayıda hiperparametreye bağlıdır. Bu hiperparametreler aynı veride hem '
-         'seçilir hem de değerlendirilirse, raporlanan performans iyimser olur. İç içe çapraz doğrulama bu sorunu, seçimi '
-         'iç katlarda, değerlendirmeyi seçimde hiç kullanılmayan dış katlarda yaparak çözer.</p>')
+         'seçilir hem de değerlendirilirse, raporlanan performans iyimser olur [4]. İç içe çapraz doğrulama bu sorunu, seçimi '
+         'iç katlarda, değerlendirmeyi seçimde hiç kullanılmayan dış katlarda yaparak çözer [5]. Hiperparametre adayları '
+         'elle, hipotezlere dayanarak belirlenebileceği gibi bir arama uzayından rastgele de örneklenebilir [10]; bu '
+         'çalışmada iki yaklaşım aynı aday bütçesiyle karşılaştırıldı.</p>')
 g.append('<p>Bu çalışmadaki veri sınıf dengesizliği içerir: müşterilerin yaklaşık %' + format(poz_yuzde, '.0f') +
          '\'i olumlu yanıt vermiştir. Böyle bir veride herkese "hayır" diyen bir model yüksek doğruluk (accuracy) alır '
          'ama hiçbir pozitifi bulamaz. Bu yüzden birincil metrik olarak, pozitif sınıfın sıralamasını ölçen Average '
@@ -459,7 +461,7 @@ g.append('<p><b>Seed politikası:</b> Temel seed ' + str(seeds['temel']) + '. Al
          ', PyTorch / nihai model ' + str(seeds['final_seed_1']) + ', ' + str(seeds['final_seed_2']) + ', ' +
          str(seeds['final_seed_3']) + ', bootstrap ' + str(seeds['bootstrap']) + '. Bütün eğitimlerde ağırlık başlangıç '
          'seed\'i aynıdır; adaylar arasındaki fark başlangıç ağırlıklarından kaynaklanmaz.</p>')
-g.append('<p><b>Nested CV protokolü (Şekil 5):</b> Dış ve iç döngüde StratifiedKFold(n_splits=3, shuffle=True) kullanıldı. '
+g.append('<p><b>Nested CV protokolü (Şekil 5):</b> Dış ve iç döngüde scikit-learn [3, 5] StratifiedKFold(n_splits=3, shuffle=True) kullanıldı. '
          'Her dış eğitim kümesinde 12 aday üç iç katta eğitildi; her aramadan iç CV ortalama AP değeri en yüksek aday '
          'seçildi, dış eğitim kümesinde yeniden eğitildi ve dış değerlendirme kümesinde bir kez ölçüldü. Katların '
          'kesişmediği, her gözlemin tam bir kez dış değerlendirmede yer aldığı ve iç katların dış değerlendirme '
@@ -469,29 +471,37 @@ g.append('<p><b>Kat içi ön işleme:</b> Her eğitimde iç eğitim verisi %85 f
          'Kırpma eşikleri, medyanlar, kategori sözlüğü ve scaler istatistikleri yalnızca fit alt kümesinden öğrenildi; '
          'izleme, doğrulama, dış değerlendirme ve test verilerine yalnızca dönüşüm uygulandı. Sayısal özellikler için '
          'medyan ile tamamlama ve ölçekleme; kategorik özellikler için en sık sınıfla tamamlama ve '
-         'OneHotEncoder(handle_unknown="ignore") kullanıldı (Pipeline/ColumnTransformer). <i>Standardization</i> '
+         'OneHotEncoder(handle_unknown="ignore") kullanıldı (Pipeline/ColumnTransformer [3]); fit ve transform '
+         'ayrımı, veri sızıntısını önlemek için önerilen biçimde yapıldı [4]. <i>Standardization</i> '
          '(StandardScaler) her özelliği ortalaması 0, standart sapması 1 olacak biçimde z-skoruna çevirir; '
          '<i>normalization</i> (MinMaxScaler) ise değerleri fit verisinin minimum ve maksimumuna göre [0, 1] aralığına '
          'ölçekler ve uç değerlere daha duyarlıdır. İkisi aynı işlem değildir.</p>')
-g.append('<p><b>MLP ve eğitim kontrolü (Şekil 6):</b> Model PyTorch ile kuruldu; gizli katmanlarda ReLU (otomatik aramada '
+g.append('<p><b>MLP ve eğitim kontrolü (Şekil 6):</b> Model PyTorch [6] ile kuruldu; gizli katmanlarda ReLU (otomatik aramada '
          'ReLU veya tanh), çıkışta tek bir logit var. Eğitim kaybı BCEWithLogitsLoss; olasılık için sigmoid, sınıf için '
          '0.50 eşiği kullanıldı. Bir Linear(giriş, çıkış) katmanı giriş × çıkış + çıkış parametre içerir: ' + str(girdi_m1) + ' girdili bir '
          'fit alt kümesinde M1 için ' + str(p_m1) + ', M5 için ' + str(p_m5) + ' parametre. Eğitim en fazla 150 epoch sürer. '
-         'Her epoch sonunda izleme alt kümesinin BCE kaybı hesaplanır; bu kayıp hem ReduceLROnPlateau zamanlayıcısını '
+         'Her epoch sonunda izleme alt kümesinin BCE kaybı hesaplanır; bu kayıp hem ReduceLROnPlateau zamanlayıcısını [7] '
          '(factor = 0.5, patience = 5, min_lr = 1e-5) hem de erken durdurmayı (patience = 15) yönetir ve en iyi epoch\'un '
          'ağırlıkları geri yüklenir. <b>Eğitimi kontrol eden metrik izleme BCE kaybıdır; hiperparametre seçen birincil '
          'metrik iç CV doğrulama katındaki AP\'dir.</b> Bu iki küme birbirinden ayrıdır.</p>')
+g.append('<p><b>Optimizer\'lar:</b> Üç optimizer karşılaştırıldı; üçü de PyTorch\'un torch.optim uygulamalarıdır [6]. '
+         '<i>SGD + Momentum</i> (momentum = 0.9) her adımda geçmiş gradyanların birikimini kullanır ve bütün ağırlıklara '
+         'aynı öğrenme oranını uygular; bu yüzden öğrenme oranının seçimine duyarlıdır. <i>Adam</i> [8] gradyanın birinci '
+         've ikinci momentlerinin kayan ortalamalarını tutar ve her ağırlığın adım büyüklüğünü ayrı ayrı ölçekler; weight '
+         'decay gradyana L2 cezası olarak eklenir. <i>AdamW</i> [9] aynı güncellemeyi kullanır, ancak weight decay\'i '
+         'gradyandan ayırıp doğrudan ağırlıklara uygular. Weight decay küçük olduğunda (burada 1e-4) Adam ile AdamW\'nin '
+         'benzer davranması beklenir.</p>')
 g.append(sekil('mlp_mimari_semasi.png', 'MLP mimarisi (M1) ve öğrenilebilir parametre sayısı; logitin eğitimde ve tahminde kullanımı.', 62))
 g.append('<p><b>Referans modeller:</b> DummyClassifier (çoğunluk sınıfı) ve LogisticRegression (medyan + StandardScaler + '
          'one-hot; L2, C = 1.0). Ayarları sonuçlar görülmeden sabitlendi, arama bütçesine dahil edilmedi ve aynı dış '
          'katlarda değerlendirildiler. <b>Metrikler:</b> AP (birincil), ROC-AUC, Accuracy, Precision, Sensitivity, '
-         'Specificity, F1 ve Balanced Accuracy. AP, scikit-learn\'ün average_precision_score fonksiyonuyla hesaplandı; '
+         'Specificity, F1 ve Balanced Accuracy. AP, scikit-learn\'ün average_precision_score fonksiyonuyla [5] hesaplandı; '
          'trapez yöntemiyle hesaplanan PR-AUC ile aynı şey değildir.</p>')
 
 g.append('<h2>5. Deneyler</h2>')
 g.append('<p><b>Manuel arama (Tablo 3):</b> M1 temel konfigürasyondur (AdamW, (32,), StandardScaler, LR = 0.001, weight '
          'decay = 1e-4, batch size = 64, dropout = 0, ReLU, scheduler açık). M2–M6 her biri M1\'den yalnızca tek bir ayarda '
-         'farklıdır. <b>Otomatik arama (Tablo 4):</b> Kesikli hiperparametreler scikit-learn ParameterSampler ile, öğrenme '
+         'farklıdır. <b>Otomatik arama (Tablo 4):</b> Rastgele arama [10] uygulandı: kesikli hiperparametreler scikit-learn ParameterSampler [3] ile, öğrenme '
          'oranı log ölçekte (Adam/AdamW: 1e-4–1e-2; SGD: 1e-3–1e-1) örneklendi; her optimizer için tam iki aday üretildi. '
          'Bütün adaylar nested CV çalıştırılmadan önce <i>configs/</i> klasörüne yazıldı ve ayrı bir commit ile '
          'kaydedildi. İki arama aynı dış ve iç katları, aynı metriği ve aynı 150 epoch sınırını kullandı. Tablolarda '
