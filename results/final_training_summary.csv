@@ -1,0 +1,4 @@
+seed,ana_model,kod,en_iyi_epoch,durma_epoch,en_iyi_izleme_kaybi,parametre_sayisi,girdi_boyutu,n_fit,n_izleme,sure_sn,uyari,model_dosyasi
+31035,True,R3,10,25,0.30534157156944275,1025,62,2800,495,0.7103466987609863,,results/models/final_mlp_seed_31035.pt
+31036,False,R3,21,36,0.30552348494529724,1025,62,2800,495,1.0560686588287354,,results/models/final_mlp_seed_31036.pt
+31037,False,R3,34,49,0.30406638979911804,1025,62,2800,495,1.3608102798461914,,results/models/final_mlp_seed_31037.pt

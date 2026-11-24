@@ -1,0 +1,86 @@
+{
+  "nihai_yontem": "otomatik",
+  "nihai_kod": "R3",
+  "hiperparametreler": {
+    "kod": "R3",
+    "optimizer": "adam",
+    "hidden": [
+      16
+    ],
+    "activation": "relu",
+    "lr": 0.00446615059032326,
+    "weight_decay": 0.001,
+    "batch_size": 128,
+    "scaler": "robust",
+    "dropout": 0.2,
+    "clip": false,
+    "scheduler": true
+  },
+  "secim_kurali": "tum gelistirme kumesinde 3 katli ic CV; en yuksek ortalama AP; esitlikte manuel",
+  "ic_cv_AP_ort_manuel_secilen": {
+    "kod": "M3",
+    "AP": 0.41266
+  },
+  "ic_cv_AP_ort_otomatik_secilen": {
+    "kod": "R3",
+    "AP": 0.414906
+  },
+  "egitim_ayarlari": {
+    "max_epoch": 150,
+    "erken_durdurma_patience": 15,
+    "izleme_orani": 0.15,
+    "scheduler": "ReduceLROnPlateau",
+    "scheduler_factor": 0.5,
+    "scheduler_patience": 5,
+    "scheduler_min_lr": 1e-05,
+    "egitim_kontrol_metrigi": "izleme BCE kaybi (mode=min)",
+    "secim_metrigi": "ic CV average_precision_score (AP)",
+    "karar_esigi": 0.5,
+    "sgd_momentum": 0.9,
+    "kirpma_yuzdelikleri": [
+      0.01,
+      0.99
+    ],
+    "kayip": "BCEWithLogitsLoss",
+    "n_dis_kat": 3,
+    "n_ic_kat": 3
+  },
+  "imputer": {
+    "sayisal": "median",
+    "kategorik": "most_frequent (unknown ayri kategori)"
+  },
+  "karar_esigi": 0.5,
+  "seedler": {
+    "temel": 31027,
+    "izleme_split": 31033,
+    "ic_cv": 31032,
+    "nihai_model_seedleri": [
+      31035,
+      31036,
+      31037
+    ],
+    "ana_seed": 31035
+  },
+  "girdi_boyutu": 62,
+  "parametre_sayisi": 1025,
+  "en_iyi_epoch": {
+    "31035": 10,
+    "31036": 21,
+    "31037": 34
+  },
+  "durma_epoch": {
+    "31035": 25,
+    "31036": 36,
+    "31037": 49
+  },
+  "model_dosyalari": [
+    "results/models/final_mlp_seed_31035.pt",
+    "results/models/final_mlp_seed_31036.pt",
+    "results/models/final_mlp_seed_31037.pt"
+  ],
+  "on_isleme_istatistikleri": "results/final_preprocessing_stats.json",
+  "referans_modeller": {
+    "LogisticRegression": "median + StandardScaler + OneHot; C=1.0, L2",
+    "Dummy": "most_frequent"
+  }
+}
