@@ -1,0 +1,6 @@
+# Ham veri GitHub'a yüklenmez (README'de indirme bağlantısı var)
+data/*.csv
+data/*.zip
+
+.ipynb_checkpoints/
+__pycache__/

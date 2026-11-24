@@ -1,0 +1,15 @@
+{
+  "temel": 31027,
+  "python": 31028,
+  "numpy": 31029,
+  "split": 31030,
+  "dis_cv": 31031,
+  "ic_cv": 31032,
+  "izleme_split": 31033,
+  "random_search": 31034,
+  "torch": 31035,
+  "final_seed_1": 31035,
+  "final_seed_2": 31036,
+  "final_seed_3": 31037,
+  "bootstrap": 31038
+}

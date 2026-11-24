@@ -1,0 +1,10 @@
+ozellik,ortalama_no,ortalama_yes,medyan_no,medyan_yes
+age,39.795,42.152,38.0,39.0
+campaign,2.625,2.0,2.0,2.0
+pdays,982.42,778.831,999.0,999.0
+previous,0.136,0.587,0.0,0.0
+emp.var.rate,0.242,-1.173,1.1,-1.8
+cons.price.idx,93.603,93.418,93.918,93.369
+cons.conf.idx,-40.566,-39.931,-41.8,-40.8
+euribor3m,3.805,2.158,4.857,1.262
+nr.employed,5175.408,5094.452,5195.8,5076.2

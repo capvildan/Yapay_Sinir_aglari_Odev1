@@ -1,0 +1,10 @@
+ozellik,iqr_alt_sinir,iqr_ust_sinir,iqr_aykiri_sayi,iqr_aykiri_yuzde,p01,p99,yuzdelik_aykiri_sayi,yuzdelik_aykiri_yuzde
+age,9.5,69.5,32,0.97,24.0,68.06,62,1.88
+campaign,-2.0,6.0,199,6.04,1.0,14.0,32,0.97
+pdays,999.0,999.0,129,3.92,3.0,999.0,7,0.21
+previous,0.0,0.0,466,14.14,0.0,2.06,33,1.0
+emp.var.rate,-6.6,6.2,0,0.0,-3.4,1.4,0,0.0
+cons.price.idx,91.697,95.372,0,0.0,92.201,94.601,19,0.58
+cons.conf.idx,-52.15,-26.95,32,0.97,-50.0,-29.8,51,1.55
+euribor3m,-4.107,10.402,0,0.0,0.677,4.968,50,1.52
+nr.employed,4905.6,5421.6,0,0.0,4963.6,5228.1,0,0.0

@@ -1,0 +1,20 @@
+{
+  "max_epoch": 150,
+  "erken_durdurma_patience": 15,
+  "izleme_orani": 0.15,
+  "scheduler": "ReduceLROnPlateau",
+  "scheduler_factor": 0.5,
+  "scheduler_patience": 5,
+  "scheduler_min_lr": 1e-05,
+  "egitim_kontrol_metrigi": "izleme BCE kaybi (mode=min)",
+  "secim_metrigi": "ic CV average_precision_score (AP)",
+  "karar_esigi": 0.5,
+  "sgd_momentum": 0.9,
+  "kirpma_yuzdelikleri": [
+    0.01,
+    0.99
+  ],
+  "kayip": "BCEWithLogitsLoss",
+  "n_dis_kat": 3,
+  "n_ic_kat": 3
+}
