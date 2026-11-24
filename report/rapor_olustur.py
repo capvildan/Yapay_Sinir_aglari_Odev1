@@ -386,6 +386,24 @@ g.append('<p><b>Manuel arama (Tablo 3):</b> M1 temel konfigürasyondur (AdamW, (
 g.append(tablo(t_manuel, 'Manuel adaylar (M1–M6): parametreler, iç CV ortalama AP ± SD ve süre.', 'kucuk'))
 g.append(tablo(t_otomatik, 'Otomatik adaylar (R1–R6): parametreler, iç CV ortalama AP ± SD ve süre.', 'kucuk'))
 g.append(sekil('nested_ic_cv_adaylar.png', 'Manuel ve otomatik arama adaylarının iç CV ortalama AP değerleri (hata çubuğu: iç katlar arası SD).', 92))
+# H4 için: otomatik adayların sıralaması sonuç dosyalarından hesaplanır (elle yazılmaz)
+SCALER_ADI = {'standard': 'StandardScaler', 'minmax': 'MinMaxScaler', 'robust': 'RobustScaler'}
+r_kodlar = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6']
+r_scaler = {}
+r_nested = {}
+r_tumdev = {}
+for k in r_kodlar:
+    r_scaler[k] = str(otomatik[otomatik['kod'] == k].iloc[0]['scaler'])
+    r_nested[k] = float(aday(k)['uc_katin_ortalamasi'])
+    r_tumdev[k] = float(nihai_secim[nihai_secim['kod'] == k].iloc[0]['ic_AP_ort'])
+# Nested CV'de (üç dış katın ortalaması) büyükten küçüğe sıra
+r_sirali = sorted(r_kodlar, key=lambda k: -r_nested[k])
+r_sira_metni = ', '.join([k + ' (' + SCALER_ADI[r_scaler[k]] + ', ' + f3(r_nested[k]) + ')' for k in r_sirali])
+robust_kodlar = [k for k in r_kodlar if r_scaler[k] == 'robust']
+robust_siralar = ', '.join([k + ' ' + str(r_sirali.index(k) + 1) + '.' for k in robust_kodlar])
+# Tüm geliştirme kümesindeki nihai seçimde otomatik adaylar arasında en yüksek ortalamayı alan aday
+r_tumdev_en_iyi = sorted(r_kodlar, key=lambda k: -r_tumdev[k])[0]
+
 g.append('<p><b>Hipotezlerin değerlendirilmesi (Şekil 7):</b> Adayların üç dış kat üzerinden iç CV AP ortalamaları manuel '
          'aramada ' + f3(min(m1['uc_katin_ortalamasi'], m2['uc_katin_ortalamasi'], m3['uc_katin_ortalamasi'],
                              m4['uc_katin_ortalamasi'], m5['uc_katin_ortalamasi'], m6['uc_katin_ortalamasi'])) + '–' +
@@ -407,8 +425,12 @@ g.append('<p><b>Hipotezlerin değerlendirilmesi (Şekil 7):</b> Adayların üç 
          '<b>M6:</b> Scheduler kapatıldığında sonuç M1 ile neredeyse aynı (' + f3(m6['uc_katin_ortalamasi']) +
          '); çünkü öğrenme oranı azaltmaları en iyi epoch\'tan sonra gerçekleşiyor ve erken durdurma en iyi epoch\'un '
          'ağırlıklarını geri yüklüyor. '
-         '<b>H4:</b> RobustScaler kullanan R1, R3 ve R4 otomatik adaylar arasında alt sıralarda; ancak bu adaylar başka '
-         'ayarlarda da farklı olduğu için kontrollü bir kanıt değil.</p>')
+         '<b>H4:</b> Otomatik adayların üç dış kat üzerinden iç CV AP ortalamalarına göre sırası: ' + r_sira_metni +
+         '. RobustScaler kullanan adayların altı aday içindeki sırası: ' + robust_siralar + ' Tüm geliştirme '
+         'kümesindeki nihai seçimde ise otomatik adaylar arasında en yüksek ortalamayı ' + r_tumdev_en_iyi + ' (' +
+         SCALER_ADI[r_scaler[r_tumdev_en_iyi]] + ', ' + f3(r_tumdev[r_tumdev_en_iyi]) + ') aldı. Sıralama veri '
+         'bölünmesine göre değişiyor ve farklar SD\'den küçük; RobustScaler\'ın daha düşük AP verdiği tutarlı '
+         'biçimde gösterilemiyor. Bu adaylar başka ayarlarda da farklı olduğu için karşılaştırma kontrollü de değil.</p>')
 g.append('<p><b>Süreler ve uyarılar:</b> Manuel adaylarda bir SGD eğitimi ortalama ' + f2(sgd_m['ort_sure_sn']) +
          ' sn, bir AdamW eğitimi ' + f2(adamw_m['ort_sure_sn']) + ' sn sürdü; fark SGD\'nin daha fazla epoch çalışmasından '
          '(ortalama ' + format(sgd_m['ort_durma_epoch'], '.0f') + ' epoch\'a karşı ' + format(adamw_m['ort_durma_epoch'], '.0f') +
