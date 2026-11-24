@@ -1,0 +1,892 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Teknik Rapor</title><style>
+@page { size: A4; margin: 17mm 16mm 17mm 16mm; }
+body { font-family: Cambria, "Times New Roman", serif; font-size: 10.3pt; line-height: 1.33; color: #000; }
+h1 { font-size: 17pt; text-align: center; margin: 14mm 0 10mm 0; line-height: 1.25; }
+h2 { font-size: 12.5pt; margin: 9pt 0 4pt 0; }
+p { margin: 0 0 5pt 0; text-align: justify; }
+.kapak { text-align: center; page-break-after: always; padding-top: 45mm; }
+.kapak p { text-align: center; margin-bottom: 7pt; font-size: 11.5pt; }
+.kapak .ders { font-size: 13pt; }
+.kapak .yazar { font-size: 14pt; font-weight: bold; margin-top: 16mm; }
+.tablo, .sekil { page-break-inside: avoid; margin: 6pt 0 8pt 0; }
+.sekil { text-align: center; }
+.baslik { font-size: 9.3pt; text-align: left; margin: 2pt 0 3pt 0; }
+.sekil .baslik { text-align: center; }
+table.t { border-collapse: collapse; width: 100%; font-size: 8.8pt; }
+table.t th { border-top: 1.2px solid #000; border-bottom: 1px solid #000; padding: 2px 4px; text-align: left; }
+table.t td { border-bottom: 0.5px solid #bbb; padding: 2px 4px; text-align: left; vertical-align: top; }
+table.kucuk { font-size: 7.6pt; }
+table.kucuk th, table.kucuk td { padding: 1.5px 3px; }
+.ikili { display: flex; gap: 8px; align-items: flex-start; }
+.ikili .sekil { flex: 1; }
+ol.kaynak { font-size: 9.3pt; padding-left: 18px; }
+ol.kaynak li { margin-bottom: 2pt; }
+</style></head><body>
+<div class="kapak">
+<p class="ders">Yapay Sinir Ağları – Yüksek Lisans Ara Sınav Projesi</p>
+<h1>Çok Katmanlı Algılayıcı (MLP) ile Banka Pazarlama Verisinde İkili Sınıflandırma:<br>
+Kat İçi Ön İşleme, Hiperparametre Araması ve İç İçe Çapraz Doğrulama</h1>
+<p class="yazar">Vildan ÇAP</p>
+<p>Öğrenci numarasının son beş hanesi: 29001 (temel seed = 29001 + 2026 = 31027)</p>
+<p>Kod ve sonuç dosyaları: https://github.com/capvildan/Yapay_Sinir_aglari_Odev1</p>
+<p>Kasım 2026</p>
+</div>
+
+<h2>1. Özet ve araştırma sorusu</h2>
+<p><b>Araştırma sorusu:</b> UCI Bank Marketing verisinde (bank-additional.csv), görüşme başlamadan önce bilinen özelliklerle bir müşterinin vadeli mevduata abone olup olmayacağını tahmin eden bir MLP için ön işleme, mimari, optimizer ve eğitim ayarları sonucu ne ölçüde etkiler; iç çapraz doğrulamayla seçilen bir MLP, doğrusal bir referans modeli geçebilir mi?</p>
+<p><b>Yaklaşım:</b> Veri, sınıf oranları korunarak %80 geliştirme (3295 gözlem) ve %20 bağımsız test (824 gözlem) olarak bölündü. Geliştirme kümesinde keşifsel analiz yapıldı ve dört hipotez yazıldı. Altı manuel (M1–M6) ve altı rastgele örneklenmiş (R1–R6) konfigürasyon, 3 dış × 3 iç katlı iç içe çapraz doğrulamada (nested CV) değerlendirildi; ön işleme her eğitimde yalnızca fit alt kümesinde öğrenildi. Nihai konfigürasyon tüm geliştirme kümesindeki iç CV ile seçildi, üç ağırlık başlangıç seed'i ile eğitildi ve test tahminleri, etiketler okunmadan önce ayrı bir commit ile kilitlendi.</p>
+<p><b>Temel bulgular:</b> (1) Dış CV'de manuel arama AP = 0.431 ± 0.032, otomatik arama AP = 0.427 ± 0.034, LogisticRegression AP = 0.432 ± 0.030 verdi; üçü de çoğunluk sınıfı modelinin (0.110) çok üzerinde, ama birbirinden ayırt edilemiyor. (2) Bağımsız testte nihai MLP (R3) AP = 0.415 [0.329–0.539], ROC-AUC = 0.766 [0.703–0.825] ve F1 = 0.331 [0.224–0.432] değerlerine ulaştı; LogisticRegression ile farkı güven aralıklarının içinde. (3) Adaylar arasındaki farklar katlar arası değişkenlikten küçük; hiperparametre seçimi kararsız. (4) 0.50 eşiğinde nihai model fiilen tek bir özelliğe (<i>pdays</i>) dayalı bir kural gibi davranıyor ve pozitiflerin yalnızca %22'sini yakalıyor.</p>
+<h2>2. Giriş</h2>
+<p>Çok Katmanlı Algılayıcı (MLP), girdileri bir veya daha fazla gizli katmandan geçiren, her katmanda doğrusal bir dönüşümün ardından doğrusal olmayan bir aktivasyon uygulayan ileri beslemeli bir yapay sinir ağıdır. Ağırlıklar, bir kayıp fonksiyonunun gradyanı geri yayılımla hesaplanarak ve bir optimizer ile güncellenerek öğrenilir. MLP'nin başarısı yalnızca mimariye değil, öğrenme oranı, optimizer, düzenlileştirme, ölçekleme ve eğitimin ne zaman durdurulduğu gibi çok sayıda hiperparametreye bağlıdır. Bu hiperparametreler aynı veride hem seçilir hem de değerlendirilirse, raporlanan performans iyimser olur. İç içe çapraz doğrulama bu sorunu, seçimi iç katlarda, değerlendirmeyi seçimde hiç kullanılmayan dış katlarda yaparak çözer.</p>
+<p>Bu çalışmadaki veri sınıf dengesizliği içerir: müşterilerin yaklaşık %11'i olumlu yanıt vermiştir. Böyle bir veride herkese "hayır" diyen bir model yüksek doğruluk (accuracy) alır ama hiçbir pozitifi bulamaz. Bu yüzden birincil metrik olarak, pozitif sınıfın sıralamasını ölçen Average Precision (AP) kullanıldı. Çalışmanın amacı en yüksek test skorunu elde etmek değil; veri sızıntısı içermeyen, önceden belirlenmiş adayları adil biçimde karşılaştıran ve tekrarlanabilir bir model seçme ve değerlendirme süreci kurmaktır.</p>
+<h2>3. Veri seti ve keşifsel veri analizi</h2>
+<p>UCI Bank Marketing veri setinin [1, 2] yalnızca <i>bank-additional.csv</i> dosyası kullanıldı. Hedef değişken <i>y</i> için "yes" pozitif sınıf (1), "no" negatif sınıftır (0). <i>duration</i> değişkeni görüşme bitmeden bilinemediği için, model performansına bakılmadan bütün modellerden çıkarıldı. Veri, <i>y</i> oranı korunarak ve sabit seed ile %80/%20 bölündü; satır indeksleri <i>dataset_split.csv</i> dosyasına kaydedildi. Keşifsel analizin tamamı yalnızca geliştirme kümesinde yapıldı; test satırları bölmeden sonra bellekten silindi. Tablo 1 veri setini, Tablo 2 sayısal özelliklerin tanımlayıcı istatistiklerini özetler.</p>
+<div class="tablo"><p class="baslik"><b>Tablo 1.</b> Veri seti, sınıf dağılımı, eksik ve özel kodlu değerler.</p><table class="dataframe t">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Özellik</th>
+      <th>Değer</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Toplam gözlem / girdi özelliği</td>
+      <td>4119 / 19 (duration çıkarıldıktan sonra; 9 sayısal, 10 kategorik)</td>
+    </tr>
+    <tr>
+      <td>Geliştirme kümesi (%80)</td>
+      <td>3295 gözlem; 2934 no (%89.04), 361 yes (%10.96)</td>
+    </tr>
+    <tr>
+      <td>Bağımsız test (%20)</td>
+      <td>824 gözlem; pozitif oranı %10.92</td>
+    </tr>
+    <tr>
+      <td>Gerçek eksik değer (NaN)</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>"unknown" kodu (geliştirme)</td>
+      <td>default %19.39; education %4.01; housing %2.46; loan %2.46; job %1.03; marital %0.27</td>
+    </tr>
+    <tr>
+      <td>Özel kodlar (geliştirme)</td>
+      <td>pdays = 999: 3166 (%96.08); previous = 0: 2829 (%85.86); poutcome = nonexistent: 2829 (%85.86)</td>
+    </tr>
+  </tbody>
+</table></div>
+<div class="tablo"><p class="baslik"><b>Tablo 2.</b> Sayısal özelliklerin tanımlayıcı istatistikleri (geliştirme kümesi).</p><table class="dataframe t">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Özellik</th>
+      <th>Ortalama</th>
+      <th>Medyan</th>
+      <th>SD</th>
+      <th>IQR</th>
+      <th>Min</th>
+      <th>Maks</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>age</td>
+      <td>40.05</td>
+      <td>38.00</td>
+      <td>10.26</td>
+      <td>15.00</td>
+      <td>18.00</td>
+      <td>86.00</td>
+    </tr>
+    <tr>
+      <td>campaign</td>
+      <td>2.56</td>
+      <td>2.00</td>
+      <td>2.65</td>
+      <td>2.00</td>
+      <td>1.00</td>
+      <td>35.00</td>
+    </tr>
+    <tr>
+      <td>pdays</td>
+      <td>960.11</td>
+      <td>999.00</td>
+      <td>192.67</td>
+      <td>0.00</td>
+      <td>0.00</td>
+      <td>999.00</td>
+    </tr>
+    <tr>
+      <td>previous</td>
+      <td>0.19</td>
+      <td>0.00</td>
+      <td>0.53</td>
+      <td>0.00</td>
+      <td>0.00</td>
+      <td>6.00</td>
+    </tr>
+    <tr>
+      <td>emp.var.rate</td>
+      <td>0.09</td>
+      <td>1.10</td>
+      <td>1.56</td>
+      <td>3.20</td>
+      <td>-3.40</td>
+      <td>1.40</td>
+    </tr>
+    <tr>
+      <td>cons.price.idx</td>
+      <td>93.58</td>
+      <td>93.88</td>
+      <td>0.58</td>
+      <td>0.92</td>
+      <td>92.20</td>
+      <td>94.77</td>
+    </tr>
+    <tr>
+      <td>cons.conf.idx</td>
+      <td>-40.50</td>
+      <td>-41.80</td>
+      <td>4.59</td>
+      <td>6.30</td>
+      <td>-50.80</td>
+      <td>-26.90</td>
+    </tr>
+    <tr>
+      <td>euribor3m</td>
+      <td>3.62</td>
+      <td>4.86</td>
+      <td>1.73</td>
+      <td>3.63</td>
+      <td>0.64</td>
+      <td>5.04</td>
+    </tr>
+    <tr>
+      <td>nr.employed</td>
+      <td>5166.54</td>
+      <td>5191.00</td>
+      <td>73.57</td>
+      <td>129.00</td>
+      <td>4963.60</td>
+      <td>5228.10</td>
+    </tr>
+  </tbody>
+</table></div>
+<p><b>Sınıf dağılımı (Şekil 1):</b> Geliştirme kümesinde 2934 negatif ve 361 pozitif gözlem var; yaklaşık 8 negatife 1 pozitif düşüyor. Çoğunluk sınıfı modeli yaklaşık 0.89 accuracy alır; rastgele sıralamanın AP değeri ise pozitif oranı kadardır (yaklaşık 0.11). AP değerleri bu taban düzeye göre yorumlanmalıdır.</p>
+<p><b>Eksik ve özel kodlar:</b> Gerçek eksik değer yok; eksik bilgi "unknown" koduyla tutuluyor ve en çok <i>default</i> sütununda görülüyor. "unknown" ayrı bir kategori olarak bırakıldı: en sık sınıfla doldurmak <i>default</i> sütunundaki bilginin neredeyse tamamını silerdi. Bu karar hedefle ilişkiye bakılmadan, yalnızca frekanslara göre verildi. <i>pdays</i> = 999 ("daha önce temas yok") satırların %96.08'inde görülüyor ve silinmedi. <i>duration</i> çıkarıldıktan sonra 19 satır birbirinin aynısı oluyor; müşteri kimliği olmadığı için bunlar ayrı gözlem olarak tutuldu. Test satırlarının 3'ünün özellikleri geliştirme kümesinde bire bir bulunuyor.</p>
+<p><b>Dağılımlar (Şekil 3 ve 4):</b> <i>campaign</i> sağa çarpık ve uzun kuyruklu (medyan 2, maksimum 35). Ekonomik göstergeler az sayıda farklı değer alıyor ve çok tepeli; çünkü müşteriye değil, görüşmenin dönemine aitler. Özelliklerin ölçekleri birbirinden çok farklı olduğu için ölçekleme zorunlu. <i>pdays</i> ve <i>previous</i> için IQR = 0; bu yüzden IQR kuralı çoğunluk değerinden farklı her satırı "aykırı" diye işaretliyor ve RobustScaler bu iki özelliği ölçeklemeden bırakıyor. Bu değerler hata değil, anlamlı bilgi olduğu için satır silinmedi; aykırı değer işlemi olarak yalnızca fit alt kümesinde öğrenilen %1–%99 kırpması değerlendirildi.</p>
+<p><b>Korelasyon (Şekil 2):</b> <i>emp.var.rate</i>, <i>euribor3m</i> ve <i>nr.employed</i> birbirleriyle çok yüksek korelasyonlu (r = 0.90–0.97). Sınıflar betimsel olarak en çok bu göstergelerde ve <i>poutcome</i> değişkeninde ayrışıyor. Hedefle ilişkiye bakılarak hiçbir özellik elenmedi; bütün modellerde 19 girdi kullanıldı.</p>
+<div class="ikili"><div class="sekil"><img src="../figures/eda_sinif_dagilimi.png" style="width:62%"><p class="baslik"><b>Şekil 1.</b> Geliştirme kümesinde sınıf dağılımı.</p></div><div class="sekil"><img src="../figures/eda_korelasyon.png" style="width:88%"><p class="baslik"><b>Şekil 2.</b> Sayısal özelliklerin korelasyon matrisi.</p></div></div>
+<div class="sekil"><img src="../figures/eda_histogramlar.png" style="width:78%"><p class="baslik"><b>Şekil 3.</b> Sayısal özelliklerin histogramları (geliştirme kümesi).</p></div>
+<div class="sekil"><img src="../figures/eda_boxplotlar.png" style="width:70%"><p class="baslik"><b>Şekil 4.</b> Sayısal özelliklerin kutu grafikleri (geliştirme kümesi).</p></div>
+<p><b>Hipotezler</b> (nested CV çalıştırılmadan önce yazıldı): <b>H1</b> – Diğer ayarlar aynıyken StandardScaler (M1), MinMaxScaler'dan (M4) daha yüksek iç CV AP verir, ama fark küçük kalır. <b>H2</b> – (64,32) mimarisi (M5), (32,) mimarisine (M1) göre AP'yi anlamlı biçimde artırmaz ve en iyi epoch'a daha erken ulaşır. <b>H3</b> – Aynı öğrenme oranında SGD + Momentum (M3), Adam ve AdamW'ye göre daha yavaş yakınsar ve daha düşük AP verir; Adam ile AdamW arasında anlamlı fark çıkmaz. <b>H4</b> (betimsel) – RobustScaler kullanan otomatik adaylar daha düşük AP verir.</p>
+<h2>4. Yöntem</h2>
+<p><b>Seed politikası:</b> Temel seed 31027. Alt seed'ler temel seed'e sabit bir sayı eklenerek türetildi: Python 31028, NumPy 31029, veri bölme 31030, dış CV 31031, iç CV 31032, izleme bölmesi 31033, rastgele arama 31034, PyTorch / nihai model 31035, 31036, 31037, bootstrap 31038. Bütün eğitimlerde ağırlık başlangıç seed'i aynıdır; adaylar arasındaki fark başlangıç ağırlıklarından kaynaklanmaz.</p>
+<p><b>Nested CV protokolü (Şekil 5):</b> Dış ve iç döngüde StratifiedKFold(n_splits=3, shuffle=True) kullanıldı. Her dış eğitim kümesinde 12 aday üç iç katta eğitildi; her aramadan iç CV ortalama AP değeri en yüksek aday seçildi, dış eğitim kümesinde yeniden eğitildi ve dış değerlendirme kümesinde bir kez ölçüldü. Katların kesişmediği, her gözlemin tam bir kez dış değerlendirmede yer aldığı ve iç katların dış değerlendirme gözlemi içermediği kodla doğrulandı.</p>
+<div class="sekil"><img src="../figures/akis_semasi_nested_cv.png" style="width:66%"><p class="baslik"><b>Şekil 5.</b> Veri bölünmesi ve nested CV akış şeması.</p></div>
+<p><b>Kat içi ön işleme:</b> Her eğitimde iç eğitim verisi %85 fit ve %15 stratified izleme alt kümesine ayrıldı. Kırpma eşikleri, medyanlar, kategori sözlüğü ve scaler istatistikleri yalnızca fit alt kümesinden öğrenildi; izleme, doğrulama, dış değerlendirme ve test verilerine yalnızca dönüşüm uygulandı. Sayısal özellikler için medyan ile tamamlama ve ölçekleme; kategorik özellikler için en sık sınıfla tamamlama ve OneHotEncoder(handle_unknown="ignore") kullanıldı (Pipeline/ColumnTransformer). <i>Standardization</i> (StandardScaler) her özelliği ortalaması 0, standart sapması 1 olacak biçimde z-skoruna çevirir; <i>normalization</i> (MinMaxScaler) ise değerleri fit verisinin minimum ve maksimumuna göre [0, 1] aralığına ölçekler ve uç değerlere daha duyarlıdır. İkisi aynı işlem değildir.</p>
+<p><b>MLP ve eğitim kontrolü (Şekil 6):</b> Model PyTorch ile kuruldu; gizli katmanlarda ReLU (otomatik aramada ReLU veya tanh), çıkışta tek bir logit var. Eğitim kaybı BCEWithLogitsLoss; olasılık için sigmoid, sınıf için 0.50 eşiği kullanıldı. Bir Linear(giriş, çıkış) katmanı giriş × çıkış + çıkış parametre içerir: 60 girdili bir fit alt kümesinde M1 için 1985, M5 için 6017 parametre. Eğitim en fazla 150 epoch sürer. Her epoch sonunda izleme alt kümesinin BCE kaybı hesaplanır; bu kayıp hem ReduceLROnPlateau zamanlayıcısını (factor = 0.5, patience = 5, min_lr = 1e-5) hem de erken durdurmayı (patience = 15) yönetir ve en iyi epoch'un ağırlıkları geri yüklenir. <b>Eğitimi kontrol eden metrik izleme BCE kaybıdır; hiperparametre seçen birincil metrik iç CV doğrulama katındaki AP'dir.</b> Bu iki küme birbirinden ayrıdır.</p>
+<div class="sekil"><img src="../figures/mlp_mimari_semasi.png" style="width:62%"><p class="baslik"><b>Şekil 6.</b> MLP mimarisi (M1) ve öğrenilebilir parametre sayısı; logitin eğitimde ve tahminde kullanımı.</p></div>
+<p><b>Referans modeller:</b> DummyClassifier (çoğunluk sınıfı) ve LogisticRegression (medyan + StandardScaler + one-hot; L2, C = 1.0). Ayarları sonuçlar görülmeden sabitlendi, arama bütçesine dahil edilmedi ve aynı dış katlarda değerlendirildiler. <b>Metrikler:</b> AP (birincil), ROC-AUC, Accuracy, Precision, Sensitivity, Specificity, F1 ve Balanced Accuracy. AP, scikit-learn'ün average_precision_score fonksiyonuyla hesaplandı; trapez yöntemiyle hesaplanan PR-AUC ile aynı şey değildir.</p>
+<h2>5. Deneyler</h2>
+<p><b>Manuel arama (Tablo 3):</b> M1 temel konfigürasyondur (AdamW, (32,), StandardScaler, LR = 0.001, weight decay = 1e-4, batch size = 64, dropout = 0, ReLU, scheduler açık). M2–M6 her biri M1'den yalnızca tek bir ayarda farklıdır. <b>Otomatik arama (Tablo 4):</b> Kesikli hiperparametreler scikit-learn ParameterSampler ile, öğrenme oranı log ölçekte (Adam/AdamW: 1e-4–1e-2; SGD: 1e-3–1e-1) örneklendi; her optimizer için tam iki aday üretildi. Bütün adaylar nested CV çalıştırılmadan önce <i>configs/</i> klasörüne yazıldı ve ayrı bir commit ile kaydedildi. İki arama aynı dış ve iç katları, aynı metriği ve aynı 150 epoch sınırını kullandı. Tablolarda * işareti, o dış katta (veya nihai seçimde) aramanın seçtiği adayı gösterir; süre, üç iç katın toplam eğitim süresinin dış katlar üzerinden ortalamasıdır.</p>
+<div class="tablo"><p class="baslik"><b>Tablo 3.</b> Manuel adaylar (M1–M6): parametreler, iç CV ortalama AP ± SD ve süre.</p><table class="dataframe t kucuk">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Kod</th>
+      <th>Optimizer</th>
+      <th>Gizli katman</th>
+      <th>Scaler</th>
+      <th>LR</th>
+      <th>Scheduler</th>
+      <th>Dış kat 1 iç CV AP</th>
+      <th>Dış kat 2 iç CV AP</th>
+      <th>Dış kat 3 iç CV AP</th>
+      <th>Tüm geliştirme iç CV AP</th>
+      <th>Süre (sn)</th>
+      <th>En iyi epoch</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>M1</td>
+      <td>adamw</td>
+      <td>(32,)</td>
+      <td>standard</td>
+      <td>0.00100</td>
+      <td>açık</td>
+      <td>0.447 ± 0.068</td>
+      <td>0.404 ± 0.067</td>
+      <td>0.407 ± 0.033 *</td>
+      <td>0.396 ± 0.025</td>
+      <td>2.97</td>
+      <td>24</td>
+    </tr>
+    <tr>
+      <td>M2</td>
+      <td>adam</td>
+      <td>(32,)</td>
+      <td>standard</td>
+      <td>0.00100</td>
+      <td>açık</td>
+      <td>0.448 ± 0.068 *</td>
+      <td>0.406 ± 0.075</td>
+      <td>0.406 ± 0.035</td>
+      <td>0.400 ± 0.026</td>
+      <td>2.98</td>
+      <td>23</td>
+    </tr>
+    <tr>
+      <td>M3</td>
+      <td>sgd</td>
+      <td>(32,)</td>
+      <td>standard</td>
+      <td>0.00100</td>
+      <td>açık</td>
+      <td>0.445 ± 0.051</td>
+      <td>0.402 ± 0.077</td>
+      <td>0.391 ± 0.025</td>
+      <td>0.413 ± 0.037 *</td>
+      <td>6.93</td>
+      <td>121</td>
+    </tr>
+    <tr>
+      <td>M4</td>
+      <td>adamw</td>
+      <td>(32,)</td>
+      <td>minmax</td>
+      <td>0.00100</td>
+      <td>açık</td>
+      <td>0.419 ± 0.079</td>
+      <td>0.416 ± 0.067</td>
+      <td>0.403 ± 0.013</td>
+      <td>0.391 ± 0.027</td>
+      <td>3.24</td>
+      <td>27</td>
+    </tr>
+    <tr>
+      <td>M5</td>
+      <td>adamw</td>
+      <td>(64, 32)</td>
+      <td>standard</td>
+      <td>0.00100</td>
+      <td>açık</td>
+      <td>0.437 ± 0.065</td>
+      <td>0.425 ± 0.083 *</td>
+      <td>0.402 ± 0.025</td>
+      <td>0.408 ± 0.046</td>
+      <td>3.08</td>
+      <td>11</td>
+    </tr>
+    <tr>
+      <td>M6</td>
+      <td>adamw</td>
+      <td>(32,)</td>
+      <td>standard</td>
+      <td>0.00100</td>
+      <td>kapalı</td>
+      <td>0.447 ± 0.068</td>
+      <td>0.404 ± 0.067</td>
+      <td>0.407 ± 0.034</td>
+      <td>0.396 ± 0.025</td>
+      <td>2.84</td>
+      <td>24</td>
+    </tr>
+  </tbody>
+</table></div>
+<div class="tablo"><p class="baslik"><b>Tablo 4.</b> Otomatik adaylar (R1–R6): parametreler, iç CV ortalama AP ± SD ve süre.</p><table class="dataframe t kucuk">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Kod</th>
+      <th>Opt.</th>
+      <th>Gizli</th>
+      <th>Akt.</th>
+      <th>LR</th>
+      <th>WD</th>
+      <th>Batch</th>
+      <th>Scaler</th>
+      <th>Dropout</th>
+      <th>Kırpma</th>
+      <th>Dış kat 1 iç CV AP</th>
+      <th>Dış kat 2 iç CV AP</th>
+      <th>Dış kat 3 iç CV AP</th>
+      <th>Tüm geliştirme iç CV AP</th>
+      <th>Süre (sn)</th>
+      <th>En iyi epoch</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>R1</td>
+      <td>sgd</td>
+      <td>(64,)</td>
+      <td>tanh</td>
+      <td>0.02252</td>
+      <td>1e-05</td>
+      <td>128</td>
+      <td>robust</td>
+      <td>0.0</td>
+      <td>kapalı</td>
+      <td>0.396 ± 0.066</td>
+      <td>0.404 ± 0.077</td>
+      <td>0.372 ± 0.005</td>
+      <td>0.395 ± 0.053</td>
+      <td>1.75</td>
+      <td>36</td>
+    </tr>
+    <tr>
+      <td>R2</td>
+      <td>sgd</td>
+      <td>(32,)</td>
+      <td>relu</td>
+      <td>0.01394</td>
+      <td>1e-05</td>
+      <td>128</td>
+      <td>minmax</td>
+      <td>0.0</td>
+      <td>açık</td>
+      <td>0.410 ± 0.061</td>
+      <td>0.409 ± 0.080</td>
+      <td>0.402 ± 0.015</td>
+      <td>0.384 ± 0.036</td>
+      <td>2.49</td>
+      <td>61</td>
+    </tr>
+    <tr>
+      <td>R3</td>
+      <td>adam</td>
+      <td>(16,)</td>
+      <td>relu</td>
+      <td>0.00447</td>
+      <td>0.001</td>
+      <td>128</td>
+      <td>robust</td>
+      <td>0.2</td>
+      <td>kapalı</td>
+      <td>0.399 ± 0.085</td>
+      <td>0.410 ± 0.058</td>
+      <td>0.384 ± 0.020</td>
+      <td>0.415 ± 0.052 *</td>
+      <td>1.67</td>
+      <td>24</td>
+    </tr>
+    <tr>
+      <td>R4</td>
+      <td>adam</td>
+      <td>(16,)</td>
+      <td>relu</td>
+      <td>0.00101</td>
+      <td>0.001</td>
+      <td>128</td>
+      <td>robust</td>
+      <td>0.0</td>
+      <td>kapalı</td>
+      <td>0.430 ± 0.073</td>
+      <td>0.410 ± 0.074</td>
+      <td>0.386 ± 0.029</td>
+      <td>0.408 ± 0.042</td>
+      <td>3.23</td>
+      <td>66</td>
+    </tr>
+    <tr>
+      <td>R5</td>
+      <td>adamw</td>
+      <td>(32,)</td>
+      <td>relu</td>
+      <td>0.00019</td>
+      <td>0.001</td>
+      <td>32</td>
+      <td>minmax</td>
+      <td>0.2</td>
+      <td>kapalı</td>
+      <td>0.418 ± 0.079</td>
+      <td>0.414 ± 0.067 *</td>
+      <td>0.406 ± 0.012</td>
+      <td>0.392 ± 0.020</td>
+      <td>14.34</td>
+      <td>84</td>
+    </tr>
+    <tr>
+      <td>R6</td>
+      <td>adamw</td>
+      <td>(128, 64)</td>
+      <td>tanh</td>
+      <td>0.00024</td>
+      <td>1e-05</td>
+      <td>32</td>
+      <td>standard</td>
+      <td>0.2</td>
+      <td>açık</td>
+      <td>0.433 ± 0.057 *</td>
+      <td>0.406 ± 0.057</td>
+      <td>0.408 ± 0.031 *</td>
+      <td>0.399 ± 0.031</td>
+      <td>8.46</td>
+      <td>25</td>
+    </tr>
+  </tbody>
+</table></div>
+<div class="sekil"><img src="../figures/nested_ic_cv_adaylar.png" style="width:92%"><p class="baslik"><b>Şekil 7.</b> Manuel ve otomatik arama adaylarının iç CV ortalama AP değerleri (hata çubuğu: iç katlar arası SD).</p></div>
+<p><b>Hipotezlerin değerlendirilmesi (Şekil 7):</b> Adayların üç dış kat üzerinden iç CV AP ortalamaları manuel aramada 0.413–0.421 aralığına sıkışıyor; iç katlar arası SD ise çoğu adayda 0.03–0.08. <b>H1:</b> M1 ortalaması 0.419, M4 ortalaması 0.413; yön üç dış katın ikisinde tutuyor, fark SD'den küçük. Hipotezin "fark küçük" kısmı destekleniyor, StandardScaler'ın üstünlüğü gösterilemiyor. <b>H2:</b> M5 ortalaması 0.421, M1 ortalaması 0.419; büyük ağ AP'yi artırmıyor. Ortalama en iyi epoch M5 için 11, M1 için 24: büyük ağ yaklaşık yarı sürede aşırı öğrenmeye başlıyor (Şekil 8, dış kat 2). Hipotez destekleniyor. <b>H3:</b> M3'ün ortalama en iyi epoch'u 121 (M1: 24); M3'ün 9 iç CV eğitiminin 6'sı 150 epoch sınırına ulaştı. Yavaş yakınsama açıkça destekleniyor. M3'ün AP ortalaması (0.413) M1 ve M2'nin (0.419, 0.420) altında, ama fark SD'den küçük. Adam ile AdamW pratikte aynı. <b>M6:</b> Scheduler kapatıldığında sonuç M1 ile neredeyse aynı (0.419); çünkü öğrenme oranı azaltmaları en iyi epoch'tan sonra gerçekleşiyor ve erken durdurma en iyi epoch'un ağırlıklarını geri yüklüyor. <b>H4:</b> RobustScaler kullanan R1, R3 ve R4 otomatik adaylar arasında alt sıralarda; ancak bu adaylar başka ayarlarda da farklı olduğu için kontrollü bir kanıt değil.</p>
+<p><b>Süreler ve uyarılar:</b> Manuel adaylarda bir SGD eğitimi ortalama 2.31 sn, bir AdamW eğitimi 1.01 sn sürdü; fark SGD'nin daha fazla epoch çalışmasından (ortalama 126 epoch'a karşı 36) kaynaklanıyor. 108 iç CV eğitiminin 7'si 150 epoch sınırına ulaştığı için uyarı verdi (6'sı M3); sayısal hata veren eğitim olmadı. Deneyler GPU olmadan, Intel Core i5-6300U işlemcili (4 mantıksal çekirdek, 8 GB RAM) bir dizüstü bilgisayarda çalıştırıldı.</p>
+<div class="sekil"><img src="../figures/nested_egitim_egrileri.png" style="width:100%"><p class="baslik"><b>Şekil 8.</b> Dış kat yeniden eğitimleri: eğitim (fit) kaybı, erken durdurma izleme kaybı ve epoch bazında öğrenme oranı.</p></div>
+<h2>6. Nested CV bulguları</h2>
+<p>Tablo 5 her dış kattaki ham sonuçları, Tablo 6 ve Şekil 9 üç dış katın ortalama ± örnek standart sapmasını (n = 3) verir. Manuel aramanın dış katlarda seçtiği adaylar sırasıyla M2, M5, M1, otomatik aramanınkiler R6, R5, R6 oldu.</p>
+<div class="tablo"><p class="baslik"><b>Tablo 5.</b> Manuel arama, otomatik arama ve referans modellerin her dış kattaki sonuçları (eşik = 0.50).</p><table class="dataframe t kucuk">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Dış kat</th>
+      <th>Yöntem</th>
+      <th>Seçilen</th>
+      <th>AP</th>
+      <th>ROC-AUC</th>
+      <th>F1</th>
+      <th>Sens.</th>
+      <th>Spec.</th>
+      <th>Bal. Acc.</th>
+      <th>Acc.</th>
+      <th>Prec.</th>
+      <th>TN/FP/FN/TP</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td>
+      <td>MLP – manuel arama</td>
+      <td>M2</td>
+      <td>0.394</td>
+      <td>0.761</td>
+      <td>0.263</td>
+      <td>0.174</td>
+      <td>0.982</td>
+      <td>0.578</td>
+      <td>0.893</td>
+      <td>0.538</td>
+      <td>960/18/100/21</td>
+    </tr>
+    <tr>
+      <td>1</td>
+      <td>MLP – otomatik arama</td>
+      <td>R6</td>
+      <td>0.389</td>
+      <td>0.759</td>
+      <td>0.301</td>
+      <td>0.207</td>
+      <td>0.980</td>
+      <td>0.593</td>
+      <td>0.894</td>
+      <td>0.556</td>
+      <td>958/20/96/25</td>
+    </tr>
+    <tr>
+      <td>1</td>
+      <td>Dummy (çoğunluk)</td>
+      <td>-</td>
+      <td>0.110</td>
+      <td>0.500</td>
+      <td>0.000</td>
+      <td>0.000</td>
+      <td>1.000</td>
+      <td>0.500</td>
+      <td>0.890</td>
+      <td>0.000</td>
+      <td>978/0/121/0</td>
+    </tr>
+    <tr>
+      <td>1</td>
+      <td>LogisticRegression</td>
+      <td>-</td>
+      <td>0.400</td>
+      <td>0.762</td>
+      <td>0.275</td>
+      <td>0.182</td>
+      <td>0.983</td>
+      <td>0.582</td>
+      <td>0.894</td>
+      <td>0.564</td>
+      <td>961/17/99/22</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>MLP – manuel arama</td>
+      <td>M5</td>
+      <td>0.447</td>
+      <td>0.757</td>
+      <td>0.288</td>
+      <td>0.183</td>
+      <td>0.989</td>
+      <td>0.586</td>
+      <td>0.901</td>
+      <td>0.667</td>
+      <td>967/11/98/22</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>MLP – otomatik arama</td>
+      <td>R5</td>
+      <td>0.435</td>
+      <td>0.760</td>
+      <td>0.259</td>
+      <td>0.158</td>
+      <td>0.992</td>
+      <td>0.575</td>
+      <td>0.901</td>
+      <td>0.704</td>
+      <td>970/8/101/19</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>Dummy (çoğunluk)</td>
+      <td>-</td>
+      <td>0.109</td>
+      <td>0.500</td>
+      <td>0.000</td>
+      <td>0.000</td>
+      <td>1.000</td>
+      <td>0.500</td>
+      <td>0.891</td>
+      <td>0.000</td>
+      <td>978/0/120/0</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>LogisticRegression</td>
+      <td>-</td>
+      <td>0.438</td>
+      <td>0.747</td>
+      <td>0.337</td>
+      <td>0.233</td>
+      <td>0.982</td>
+      <td>0.607</td>
+      <td>0.900</td>
+      <td>0.609</td>
+      <td>960/18/92/28</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>MLP – manuel arama</td>
+      <td>M1</td>
+      <td>0.452</td>
+      <td>0.765</td>
+      <td>0.364</td>
+      <td>0.250</td>
+      <td>0.985</td>
+      <td>0.617</td>
+      <td>0.904</td>
+      <td>0.667</td>
+      <td>963/15/90/30</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>MLP – otomatik arama</td>
+      <td>R6</td>
+      <td>0.456</td>
+      <td>0.765</td>
+      <td>0.373</td>
+      <td>0.258</td>
+      <td>0.985</td>
+      <td>0.621</td>
+      <td>0.905</td>
+      <td>0.674</td>
+      <td>963/15/89/31</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>Dummy (çoğunluk)</td>
+      <td>-</td>
+      <td>0.109</td>
+      <td>0.500</td>
+      <td>0.000</td>
+      <td>0.000</td>
+      <td>1.000</td>
+      <td>0.500</td>
+      <td>0.891</td>
+      <td>0.000</td>
+      <td>978/0/120/0</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>LogisticRegression</td>
+      <td>-</td>
+      <td>0.459</td>
+      <td>0.752</td>
+      <td>0.369</td>
+      <td>0.258</td>
+      <td>0.983</td>
+      <td>0.620</td>
+      <td>0.903</td>
+      <td>0.646</td>
+      <td>961/17/89/31</td>
+    </tr>
+  </tbody>
+</table></div>
+<div class="tablo"><p class="baslik"><b>Tablo 6.</b> Dış CV özeti: ortalama ± SD (n = 3 dış kat). Süre: arama ve yeniden eğitimin dış kat başına ortalaması.</p><table class="dataframe t kucuk">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Yöntem</th>
+      <th>AP</th>
+      <th>ROC-AUC</th>
+      <th>F1</th>
+      <th>Sensitivity</th>
+      <th>Specificity</th>
+      <th>Balanced Acc.</th>
+      <th>Accuracy</th>
+      <th>Precision</th>
+      <th>Süre (sn)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>MLP – manuel arama</td>
+      <td>0.431 ± 0.032</td>
+      <td>0.761 ± 0.004</td>
+      <td>0.305 ± 0.053</td>
+      <td>0.202 ± 0.042</td>
+      <td>0.985 ± 0.004</td>
+      <td>0.594 ± 0.021</td>
+      <td>0.899 ± 0.006</td>
+      <td>0.624 ± 0.074</td>
+      <td>23.21</td>
+    </tr>
+    <tr>
+      <td>MLP – otomatik arama</td>
+      <td>0.427 ± 0.034</td>
+      <td>0.761 ± 0.003</td>
+      <td>0.311 ± 0.058</td>
+      <td>0.208 ± 0.050</td>
+      <td>0.985 ± 0.006</td>
+      <td>0.597 ± 0.023</td>
+      <td>0.900 ± 0.005</td>
+      <td>0.644 ± 0.078</td>
+      <td>35.86</td>
+    </tr>
+    <tr>
+      <td>LogisticRegression</td>
+      <td>0.432 ± 0.030</td>
+      <td>0.753 ± 0.008</td>
+      <td>0.327 ± 0.048</td>
+      <td>0.224 ± 0.039</td>
+      <td>0.982 ± 0.001</td>
+      <td>0.603 ± 0.019</td>
+      <td>0.899 ± 0.005</td>
+      <td>0.606 ± 0.041</td>
+      <td>0.06</td>
+    </tr>
+    <tr>
+      <td>Dummy (çoğunluk)</td>
+      <td>0.110 ± 0.000</td>
+      <td>0.500 ± 0.000</td>
+      <td>0.000 ± 0.000</td>
+      <td>0.000 ± 0.000</td>
+      <td>1.000 ± 0.000</td>
+      <td>0.500 ± 0.000</td>
+      <td>0.890 ± 0.000</td>
+      <td>0.000 ± 0.000</td>
+      <td>0.00</td>
+    </tr>
+  </tbody>
+</table></div>
+<div class="sekil"><img src="../figures/nested_dis_cv_karsilastirma.png" style="width:88%"><p class="baslik"><b>Şekil 9.</b> Dış CV sonuçları: arama yöntemleri ve referans modeller (ortalama ± SD, n = 3).</p></div>
+<p><b>Yorum.</b> (1) Üç öğrenen yöntem de çoğunluk sınıfı modelinin çok üzerinde: AP yaklaşık dört katı. Accuracy dört yöntemde de 0.89–0.90 olduğu için ayırt edici değil. (2) Manuel ve otomatik arama arasında fark yok: AP 0.431 ± 0.032 ve 0.427 ± 0.034; ROC-AUC ikisinde de 0.761. Aynı aday bütçesiyle aynı performansa ulaşıldı; otomatik arama, küçük batch size kullanan adaylar yüzünden daha uzun sürdü. (3) MLP, LogisticRegression'ı geçemedi: LogisticRegression AP = 0.432 ± 0.030, F1 = 0.327 ± 0.048. Farkların hepsi katlar arası SD'nin içinde. (4) Kat etkisi yöntem etkisinden büyük: aynı dış katta üç yöntemin AP değerleri birbirine çok yakınken, katlar arasında yaklaşık 0.06 fark var. (5) 0.50 eşiğinde bütün modeller temkinli: Sensitivity yaklaşık 0.20–0.22, Specificity 0.98.</p>
+<p><b>Sınırlama.</b> Üç dış kat bağımsız tekrarlar değildir; eğitim kümeleri örtüşür. SD bir güven aralığı olarak yorumlanmamalıdır ve üç kat, belirsizliği ancak sınırlı ölçüde temsil eder. Dış CV sonuçları arama <i>yöntemlerinin</i> genelleme performansını gösterir; nihai konfigürasyon bu sonuçlara bakılarak seçilmedi.</p>
+<h2>7. Bağımsız test</h2>
+<p><b>Nihai seçim.</b> Tüm geliştirme kümesinde 3 katlı iç CV yeniden çalıştırıldı (36 eğitim; Tablo 3 ve 4'ün "Tüm geliştirme" sütunu). Manuel aramada M3 (AP = 0.413 ± 0.037), otomatik aramada R3 (AP = 0.415 ± 0.052) seçildi. Önceden tanımlanmış kurala (iç CV ortalama AP değeri yüksek olan; eşitlikte manuel) göre nihai konfigürasyon <b>R3</b> oldu: optimizer = adam, gizli katman = (16,), aktivasyon = relu, LR = 0.00447, weight decay = 0.001, batch size = 128, scaler = robust, dropout = 0.2, kırpma = kapalı; 1025 parametre, 62 girdi. İki aday arasındaki fark SD'nin çok altında; ayrıca R3 nested CV'nin hiçbir dış katında seçilmemişti. Seçim kurala uygun, ama gürültü düzeyinde bir farka dayanıyor.</p>
+<p><b>Kilitleme.</b> Nihai konfigürasyon, geliştirme kümesinden ayrılan %15'lik izleme alt kümesiyle ve önceden belirlenmiş üç seed ile (31035, 31036, 31037; ana model: 31035) eğitildi. Model ağırlıkları, öğrenilmiş dönüşüm istatistikleri, en iyi epoch'lar (10, 21, 34) ve karar eşiği (0.50) kaydedildi. Üç modelin ve referansların test olasılıkları ile sınıf tahminleri, etiket sütunu içermeyen <i>test_predictions_locked.csv</i> dosyasına yazıldı ve ayrı bir commit ile kaydedildi. Notebook, bu commit bulunmadan test etiketlerini okumayacak biçimde yazıldı; metrikler kilitli dosyadaki tahminlerle hesaplandı. Veri seti kamuya açık olduğu için bu kayıt kör test garantisi vermez; deneyin zaman sırasını gösterir.</p>
+<div class="tablo"><p class="baslik"><b>Tablo 7.</b> Bağımsız test metrikleri (824 gözlem, 90 pozitif; eşik = 0.50) ve 1.000 tekrarlı bootstrap %95 yüzdelik güven aralıkları.</p><table class="dataframe t kucuk">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Model</th>
+      <th>AP [%95 GA]</th>
+      <th>ROC-AUC [%95 GA]</th>
+      <th>F1 [%95 GA]</th>
+      <th>Acc.</th>
+      <th>Prec.</th>
+      <th>Sens.</th>
+      <th>Spec.</th>
+      <th>Bal. Acc.</th>
+      <th>TN/FP/FN/TP</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>MLP R3 (ana seed)</td>
+      <td>0.415 [0.329–0.539]</td>
+      <td>0.766 [0.703–0.825]</td>
+      <td>0.331 [0.224–0.432]</td>
+      <td>0.902</td>
+      <td>0.645</td>
+      <td>0.222</td>
+      <td>0.985</td>
+      <td>0.604</td>
+      <td>723/11/70/20</td>
+    </tr>
+    <tr>
+      <td>LogisticRegression</td>
+      <td>0.389 [0.301–0.504]</td>
+      <td>0.764 [0.701–0.824]</td>
+      <td>0.310 [0.214–0.409]</td>
+      <td>0.892</td>
+      <td>0.513</td>
+      <td>0.222</td>
+      <td>0.974</td>
+      <td>0.598</td>
+      <td>715/19/70/20</td>
+    </tr>
+    <tr>
+      <td>Dummy (çoğunluk)</td>
+      <td>0.109</td>
+      <td>0.500</td>
+      <td>0.000</td>
+      <td>0.891</td>
+      <td>0.000</td>
+      <td>0.000</td>
+      <td>1.000</td>
+      <td>0.500</td>
+      <td>734/0/90/0</td>
+    </tr>
+  </tbody>
+</table></div>
+<div class="tablo"><p class="baslik"><b>Tablo 8.</b> Üç ağırlık başlangıç seed'inin ayrı test sonuçları ve betimsel ortalama ± SD.</p><table class="dataframe t kucuk">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Seed</th>
+      <th>AP</th>
+      <th>ROC-AUC</th>
+      <th>F1</th>
+      <th>Acc.</th>
+      <th>Prec.</th>
+      <th>Sens.</th>
+      <th>Spec.</th>
+      <th>Bal. Acc.</th>
+      <th>TN/FP/FN/TP</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>31035 (ana)</td>
+      <td>0.4154</td>
+      <td>0.7657</td>
+      <td>0.3306</td>
+      <td>0.9017</td>
+      <td>0.6452</td>
+      <td>0.2222</td>
+      <td>0.9850</td>
+      <td>0.6036</td>
+      <td>723/11/70/20</td>
+    </tr>
+    <tr>
+      <td>31036</td>
+      <td>0.4201</td>
+      <td>0.7615</td>
+      <td>0.3306</td>
+      <td>0.9017</td>
+      <td>0.6452</td>
+      <td>0.2222</td>
+      <td>0.9850</td>
+      <td>0.6036</td>
+      <td>723/11/70/20</td>
+    </tr>
+    <tr>
+      <td>31037</td>
+      <td>0.4287</td>
+      <td>0.7629</td>
+      <td>0.3306</td>
+      <td>0.9017</td>
+      <td>0.6452</td>
+      <td>0.2222</td>
+      <td>0.9850</td>
+      <td>0.6036</td>
+      <td>723/11/70/20</td>
+    </tr>
+    <tr>
+      <td>ortalama</td>
+      <td>0.4214</td>
+      <td>0.7634</td>
+      <td>0.3306</td>
+      <td>0.9017</td>
+      <td>0.6452</td>
+      <td>0.2222</td>
+      <td>0.9850</td>
+      <td>0.6036</td>
+      <td>–</td>
+    </tr>
+    <tr>
+      <td>sd (n=3, ddof=1)</td>
+      <td>0.0067</td>
+      <td>0.0021</td>
+      <td>0.0000</td>
+      <td>0.0000</td>
+      <td>0.0000</td>
+      <td>0.0000</td>
+      <td>0.0000</td>
+      <td>0.0000</td>
+      <td>–</td>
+    </tr>
+  </tbody>
+</table></div>
+<div class="ikili"><div class="sekil"><img src="../figures/test_karisiklik_matrisleri.png" style="width:96%"><p class="baslik"><b>Şekil 10.</b> Bağımsız test karışıklık matrisleri: MLP ve LogisticRegression.</p></div><div class="sekil"><img src="../figures/test_roc_pr_egrileri.png" style="width:100%"><p class="baslik"><b>Şekil 11.</b> Bağımsız test ROC ve Precision–Recall eğrileri: MLP ve LogisticRegression.</p></div></div>
+<p><b>Yorum (Tablo 7, Şekil 10 ve 11).</b> Ana MLP modeli AP = 0.415 [0.329–0.539], ROC-AUC = 0.766 [0.703–0.825], F1 = 0.331 [0.224–0.432] verdi. LogisticRegression için AP = 0.389 [0.301–0.504], ROC-AUC = 0.764 [0.701–0.824], F1 = 0.310 [0.214–0.409]. İki modelin ROC eğrileri üst üste; AP'de MLP öndedir, ama güven aralıkları büyük ölçüde örtüşüyor. MLP'nin LogisticRegression'dan üstün olduğu bu testle gösterilemiyor. İki model de 90 pozitifin 20'sini yakalıyor; fark False Positive sayısında (MLP 11, LogisticRegression 19). Güven aralıkları geniş; çünkü testte yalnızca 90 pozitif var. Yeniden örneklemelerin hiçbirinde tek sınıf çıkmadı.</p>
+<p><b>Seed kararlılığı (Tablo 8).</b> Üç seed için AP ortalaması 0.421 (SD 0.007), ROC-AUC ortalaması 0.763 (SD 0.002). Eşiğe bağlı metrikler ve karışıklık matrisi üç seed'de birebir aynı. Seed kaynaklı değişkenlik, test kümesinin küçüklüğünden kaynaklanan belirsizliğin çok altında. Ana sonuç olarak önceden ilan edilen birincil seed raporlandı; en iyi test seed'i seçilmedi.</p>
+<h2>8. Tartışma</h2>
+<div class="tablo"><p class="baslik"><b>Tablo 9.</b> Hata analizi: ana MLP modelinin dört sonuç grubunun betimsel özellikleri (bağımsız test).</p><table class="dataframe t kucuk">
+  <thead>
+    <tr style="text-align: right;">
+      <th>Grup</th>
+      <th>n</th>
+      <th>Gerçek sınıf</th>
+      <th>Ort. olasılık</th>
+      <th>poutcome = success</th>
+      <th>Önceki temas (previous > 0)</th>
+      <th>pdays = 999</th>
+      <th>euribor3m medyanı</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>TP</td>
+      <td>20</td>
+      <td>yes</td>
+      <td>0.598</td>
+      <td>%90</td>
+      <td>%100</td>
+      <td>%0</td>
+      <td>0.78</td>
+    </tr>
+    <tr>
+      <td>FN</td>
+      <td>70</td>
+      <td>yes</td>
+      <td>0.180</td>
+      <td>%0</td>
+      <td>%19</td>
+      <td>%100</td>
+      <td>1.29</td>
+    </tr>
+    <tr>
+      <td>FP</td>
+      <td>11</td>
+      <td>no</td>
+      <td>0.598</td>
+      <td>%82</td>
+      <td>%100</td>
+      <td>%0</td>
+      <td>0.89</td>
+    </tr>
+    <tr>
+      <td>TN</td>
+      <td>723</td>
+      <td>no</td>
+      <td>0.080</td>
+      <td>%0</td>
+      <td>%12</td>
+      <td>%100</td>
+      <td>4.86</td>
+    </tr>
+  </tbody>
+</table></div>
+<p><b>Hata analizi (Tablo 9).</b> Ana modelde False Positive = 11, False Negative = 70; pozitiflerin %78'i kaçırılıyor. "yes" tahmini alan 31 gözlemin tamamında <i>pdays</i> 999'dan farklı, "no" tahmini alanların tamamında <i>pdays</i> = 999. Yani 0.50 eşiğinde model fiilen tek bir kural uyguluyor: daha önce temas kurulmuş ve gün sayısı kayıtlıysa "yes". Olası neden, nihai konfigürasyonun RobustScaler kullanmasıdır: <i>pdays</i> için IQR = 0 olduğundan bu özellik ölçeklenmeden kalıyor (999 → 0, gerçek gün değerleri → yaklaşık −990) ve ağın çıktısına hâkim oluyor. Bu durum keşifsel analizde öngörülmüştü (H4), ama iç CV AP değeri bu adayı cezalandırmadı; çünkü AP sıralamayı ölçer ve bu kural pozitifleri sıralamada üste taşır. False Positive'ler çoğunlukla önceki kampanyada olumlu yanıt vermiş ama bu kez reddetmiş müşteriler. False Negative'ler ise geçmiş kampanya bilgisi olmayan müşteriler; model bunlara True Negative'lerden daha yüksek olasılık veriyor, ama 0.50 eşiğinin altında kalıyorlar.</p>
+<p><b>Hiperparametre etkileri.</b> Kontrollü karşılaştırmalarda yalnızca iki etki net: daha büyük ağ daha erken aşırı öğreniyor (H2) ve aynı öğrenme oranında SGD + Momentum çok daha yavaş yakınsıyor (H3). Ölçekleme, optimizer türü (Adam ve AdamW) ve scheduler'ın AP üzerindeki etkisi katlar arası değişkenlikten küçük. <b>Optimizer davranışı.</b> Adam ve AdamW ilk 10–30 epoch'ta en iyi noktaya ulaşırken SGD + Momentum 0.001 öğrenme oranıyla 150 epoch'u çoğu zaman tüketti; otomatik aramada SGD için daha yüksek bir öğrenme oranı aralığı kullanılması bu yüzden gereklidir. <b>Aşırı öğrenme.</b> Erken durdurma ve en iyi ağırlıkların geri yüklenmesi sayesinde aşırı öğrenme sonuçlara yansımadı; izleme kaybı eğrileri bunu gösteriyor (Şekil 8). <b>Gereksiz karmaşıklık.</b> Doğrusal bir model aynı performansı saniyenin onda biri sürede veriyor; bu veride MLP'nin ek kapasitesi bir kazanç sağlamadı.</p>
+<p><b>Genelleme: dış CV, iç CV seçimi ve test.</b> Dış CV (otomatik arama yöntemi) AP = 0.427 ± 0.034, nihai konfigürasyonun tüm geliştirme kümesindeki iç CV AP değeri 0.415 ± 0.052 ve bağımsız test AP değeri 0.415 [0.329–0.539]. Üç değer birbiriyle tutarlı; geliştirme ile test arasında aşırı uyum veya veri sızıntısına işaret edecek bir düşüş yok. Bu üç sonuç farklı soruları yanıtlar: dış CV bir arama yönteminin, iç CV seçilen konfigürasyonun (seçime bağlı iyimserlikle), test ise kilitlenen tek modelin performansıdır.</p>
+<p><b>Sınırlamalar.</b> (1) Test kümesi küçük (90 pozitif); güven aralıkları geniş. (2) Üç kat az; SD belirsizliği sınırlı ölçüde temsil ediyor ve hiperparametre seçimi kararsız. (3) Veride müşteri kimliği ve tarih yok; bölme rastgele. Ekonomik göstergeler görüşmenin dönemini yansıttığı için sonuçlar farklı bir zaman dönemine veya farklı müşterilere genellemeyi kanıtlamaz. (4) Sınıf dengesizliği nedeniyle 0.50 eşiği düşük Sensitivity veriyor; eşik baştan sabitlendi ve test sonuçlarına bakılarak değiştirilmedi. (5) Arama bütçesi küçük (6 + 6 aday) ve her eğitimde tek bir ağırlık başlangıç seed'i kullanıldı. (6) Örnek ağırlıklandırma, eşik araması ve kalibrasyon analizi yapılmadı.</p>
+<h2>9. Sonuç</h2>
+<p>Görüşme öncesi bilinen özelliklerle kurulan MLP, çoğunluk sınıfı modelinden belirgin biçimde iyi bir sıralama üretiyor (test AP = 0.415, taban 0.109), ancak doğrusal bir modelden ayırt edilemiyor. Manuel ve otomatik arama aynı bütçeyle aynı performansa ulaştı. İncelenen hiperparametrelerden yalnızca mimari büyüklüğünün (aşırı öğrenme hızı) ve SGD'nin öğrenme oranının (yakınsama hızı) etkisi açıkça gözlendi; diğer farklar gürültü düzeyinde kaldı. Geliştirme aşamasındaki tahminler bağımsız testle tutarlı çıktı; bu, kat içi ön işleme ve nested CV protokolünün iyimser olmayan tahminler verdiğini gösteriyor. Nihai modelin 0.50 eşiğindeki kararları tek bir özelliğe dayanıyor ve pozitiflerin çoğunu kaçırıyor; pratik kullanım için eşik seçimi ve <i>pdays</i> özelliğinin kodlanması ayrıca ele alınmalıdır.</p>
+<h2>Kaynakça</h2><ol class="kaynak"><li>Moro, S., Rita, P. ve Cortez, P. (2014). Bank Marketing [Veri seti]. UCI Machine Learning Repository. https://doi.org/10.24432/C5K306</li><li>Moro, S., Cortez, P. ve Rita, P. (2014). A data-driven approach to predict the success of bank telemarketing. Decision Support Systems, 62, 22–31.</li><li>Pedregosa, F. ve ark. (2011). Scikit-learn: Machine learning in Python. Journal of Machine Learning Research, 12, 2825–2830.</li><li>scikit-learn. Common pitfalls and recommended practices: Data leakage. https://scikit-learn.org/stable/common_pitfalls.html</li><li>scikit-learn. Cross-validation; Model selection; Classification metrics. https://scikit-learn.org/stable/</li><li>Paszke, A. ve ark. (2019). PyTorch: An imperative style, high-performance deep learning library. Advances in Neural Information Processing Systems, 32.</li><li>PyTorch. ReduceLROnPlateau. https://docs.pytorch.org/docs/stable/generated/torch.optim.lr_scheduler.ReduceLROnPlateau.html</li><li>Kingma, D. P. ve Ba, J. (2015). Adam: A method for stochastic optimization. International Conference on Learning Representations (ICLR).</li><li>Loshchilov, I. ve Hutter, F. (2019). Decoupled weight decay regularization. International Conference on Learning Representations (ICLR).</li><li>Bergstra, J. ve Bengio, Y. (2012). Random search for hyper-parameter optimization. Journal of Machine Learning Research, 13, 281–305.</li></ol></body></html>
