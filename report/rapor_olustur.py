@@ -1,11 +1,14 @@
 # Teknik raporu (report/report.html) üretir.
 # Bütün tablolar results/ klasöründeki CSV dosyalarından okunur; şekiller figures/ klasöründen gelir.
-# Metindeki model sonuçları (AP, ROC-AUC, F1 vb.) da aynı dosyalardan alınır. Yalnızca keşifsel analize
-# ait birkaç betimsel sayı (ör. korelasyon aralığı) metinde sabittir; bunlar results/eda_*.csv ile aynıdır.
+# Metindeki sonuç sayıları da aynı dosyalardan (ve iki sayı için 01_eda.ipynb çıktısından) hesaplanır;
+# elle yazılmış sonuç sayısı yoktur. Sözel yargılar (ör. "fark SD'den küçük") kontrol() ile sınanır:
+# sonuçlar değişir ve cümle artık doğru olmazsa betik durur. Metinde sabit kalan sayılar yalnızca
+# deney tasarımına ait olanlardır (ör. 3 kat, 150 epoch, patience değerleri).
 # Çalıştırma (proje kök klasöründen):  python report/rapor_olustur.py
 # PDF: report.html dosyasını tarayıcıda açıp "PDF olarak yazdır" ya da README'deki Edge komutu.
 
 import os
+import re
 import json
 import pandas as pd
 
@@ -246,6 +249,116 @@ n_test_poz = tp + fn
 secilenler_m = ', '.join(list(dis[dis['yontem'] == 'MLP_manuel_arama'].sort_values('dis_kat')['secilen_kod']))
 secilenler_o = ', '.join(list(dis[dis['yontem'] == 'MLP_otomatik_arama'].sort_values('dis_kat')['secilen_kod']))
 
+
+# ------------------------------------------------------------------ metinde geçen sayılar
+# Aşağıdaki değerlerin hepsi sonuç dosyalarından hesaplanır; cümlelere elle sayı yazılmaz.
+
+def kontrol(kosul, mesaj):
+    # Metindeki sözel bir yargı sonuçlarla artık uyuşmuyorsa rapor üretimi durur
+    if not kosul:
+        raise ValueError('Rapor metni sonuçlarla uyuşmuyor; ilgili cümle gözden geçirilmeli: ' + mesaj)
+
+
+def nb_sayi(notebook, desen):
+    # Bir notebook'un kayıtlı çıktısında yazdırılmış sayıyı okur (CSV'ye yazılmamış iki sayı için)
+    with open(os.path.join(KOK, notebook), encoding='utf-8') as f:
+        nb = json.load(f)
+    for hucre in nb['cells']:
+        if hucre['cell_type'] != 'code':
+            continue
+        for cikti in hucre.get('outputs', []):
+            metin = cikti.get('text', '')
+            if isinstance(metin, list):
+                metin = ''.join(metin)
+            bulunan = re.search(desen, metin)
+            if bulunan:
+                return int(bulunan.group(1))
+    raise ValueError('Notebook çıktısında bulunamadı: ' + desen)
+
+
+# --- Keşifsel analiz
+neg_poz_orani = n_neg / n_poz                      # bir pozitife düşen negatif sayısı
+cogunluk_acc = n_neg / (n_neg + n_poz)             # çoğunluk sınıfı modelinin accuracy değeri
+n_kopya = nb_sayi('01_eda.ipynb', r'duration çıkarıldıktan sonra tekrar eden satır sayısı: (\d+)')
+n_test_ortak = nb_sayi('01_eda.ipynb', r'bire bir bulunan test satırı sayısı: (\d+)')
+campaign = sayisal[sayisal['ozellik'] == 'campaign'].iloc[0]
+kor = pd.read_csv(os.path.join(SONUC, 'eda_korelasyon.csv'), index_col=0)
+eko = ['emp.var.rate', 'euribor3m', 'nr.employed']
+eko_kor = [kor.loc[eko[0], eko[1]], kor.loc[eko[0], eko[2]], kor.loc[eko[1], eko[2]]]
+girdi_m1 = int(param[param['kod'] == 'M1']['girdi_boyutu'].iloc[0])
+kontrol(int(sayisal[sayisal['ozellik'] == 'pdays']['iqr'].iloc[0]) == 0 and
+        int(sayisal[sayisal['ozellik'] == 'previous']['iqr'].iloc[0]) == 0, 'pdays ve previous için IQR = 0')
+
+# --- Manuel arama ve hipotezler
+n_ic_egitim = len(ic_egitim)
+n_m3_egitim = int((ic_egitim['kod'] == 'M3').sum())
+manuel_sd = manuel['ic_AP_sd']
+# H1: M1'in M4'ten yüksek olduğu dış kat sayısı
+h1_kat = 0
+for k in sorted(manuel['dis_kat'].unique()):
+    ap_m1 = float(manuel[(manuel['dis_kat'] == k) & (manuel['kod'] == 'M1')]['ic_AP_ort'].iloc[0])
+    ap_m4 = float(manuel[(manuel['dis_kat'] == k) & (manuel['kod'] == 'M4')]['ic_AP_ort'].iloc[0])
+    if ap_m1 > ap_m4:
+        h1_kat += 1
+n_dis_kat = len(manuel['dis_kat'].unique())
+sd_ort = float(manuel_sd.mean())                   # manuel adaylarda ortalama iç katlar arası SD
+kontrol(abs(m1['uc_katin_ortalamasi'] - m4['uc_katin_ortalamasi']) < sd_ort and h1_kat < n_dis_kat, 'H1 yorumu')
+kontrol(abs(m5['uc_katin_ortalamasi'] - m1['uc_katin_ortalamasi']) < sd_ort, 'H2: M5–M1 farkı SD\'den küçük')
+kontrol(m5['ort_en_iyi_epoch'] < m1['ort_en_iyi_epoch'], 'H2: M5 daha erken en iyi epoch')
+kontrol(m3['ort_en_iyi_epoch'] > m1['ort_en_iyi_epoch'] and m3['ort_en_iyi_epoch'] > m2['ort_en_iyi_epoch'], 'H3: SGD daha yavaş')
+kontrol(m3['uc_katin_ortalamasi'] < m1['uc_katin_ortalamasi'] and m3['uc_katin_ortalamasi'] < m2['uc_katin_ortalamasi'] and
+        abs(m3['uc_katin_ortalamasi'] - m1['uc_katin_ortalamasi']) < sd_ort, 'H3: M3 AP yorumu')
+kontrol(abs(m1['uc_katin_ortalamasi'] - m2['uc_katin_ortalamasi']) < 0.005, 'Adam ile AdamW pratikte aynı')
+kontrol(abs(m1['uc_katin_ortalamasi'] - m6['uc_katin_ortalamasi']) < 0.005, 'M6, M1 ile neredeyse aynı')
+epoch_orani = float(m5['ort_en_iyi_epoch']) / float(m1['ort_en_iyi_epoch'])
+# En iyi epoch aralıkları (aday ve dış kat başına ortalamalar üzerinden)
+adam_m = manuel[manuel['optimizer'].isin(['adam', 'adamw'])]['ort_en_iyi_epoch']
+sgd_m_epoch = manuel[manuel['optimizer'] == 'sgd']['ort_en_iyi_epoch']
+oto_epoch = otomatik['ort_en_iyi_epoch']
+
+# --- Dış CV
+ogrenen = ['MLP_manuel_arama', 'MLP_otomatik_arama', 'LogisticRegression']
+ap_kati = float(d_man['AP_ort']) / float(d_dum['AP_ort'])
+acc_min = float(dis_ozet['Accuracy_ort'].min())
+acc_max = float(dis_ozet['Accuracy_ort'].max())
+dis3 = dis[dis['yontem'].isin(ogrenen)]
+# Aynı dış katta üç yöntem arasındaki en büyük AP farkı
+ayni_kat_fark = 0.0
+for k in sorted(dis3['dis_kat'].unique()):
+    ap_k = dis3[dis3['dis_kat'] == k]['AP']
+    ayni_kat_fark = max(ayni_kat_fark, float(ap_k.max() - ap_k.min()))
+# Aynı yöntemin dış katlar arasındaki AP farkı (üç yöntemin ortalaması)
+katlar_arasi_fark = 0.0
+for y in ogrenen:
+    ap_y = dis3[dis3['yontem'] == y]['AP']
+    katlar_arasi_fark += float(ap_y.max() - ap_y.min()) / len(ogrenen)
+kontrol(katlar_arasi_fark > ayni_kat_fark, 'kat etkisi yöntem etkisinden büyük')
+ozet3 = dis_ozet[dis_ozet['yontem'].isin(ogrenen)]
+sens_min, sens_max = float(ozet3['Sensitivity_ort'].min()), float(ozet3['Sensitivity_ort'].max())
+spec_min, spec_max = float(ozet3['Specificity_ort'].min()), float(ozet3['Specificity_ort'].max())
+kontrol(abs(d_man['AP_ort'] - d_oto['AP_ort']) < d_man['AP_sd'] and abs(d_man['AP_ort'] - d_lr['AP_ort']) < d_man['AP_sd'],
+        'dış CV farkları SD içinde')
+kontrol(d_oto['toplam_sure_sn_ort'] > d_man['toplam_sure_sn_ort'], 'otomatik arama daha uzun sürdü')
+# Süreler: LogisticRegression'ın bir dış kattaki eğitimi ve manuel aramanın seçtiği MLP'nin yeniden eğitimi
+lr_sure = float(dis[dis['yontem'] == 'LogisticRegression']['yeniden_egitim_sure_sn'].mean())
+mlp_sure = float(dis[dis['yontem'] == 'MLP_manuel_arama']['yeniden_egitim_sure_sn'].mean())
+
+# --- Bağımsız test ve hata analizi
+kontrol(NIHAI_KOD not in list(dis['secilen_kod']), 'nihai aday hiçbir dış katta seçilmemişti')
+kontrol(abs(ns_m['ic_AP_ort'] - ns_o['ic_AP_ort']) < min(ns_m['ic_AP_sd'], ns_o['ic_AP_sd']), 'nihai iki aday farkı SD altında')
+kontrol(t_mlp['AP'] > t_lr['AP'] and int(t_mlp['TP']) == int(t_lr['TP']), 'MLP–LogisticRegression test karşılaştırması')
+kontrol(t_mlp['bootstrap_AP_alt'] < t_lr['AP'] < t_mlp['bootstrap_AP_ust'], 'güven aralıkları örtüşüyor')
+kontrol(int(t_mlp['bootstrap_atlanan']) == 0 and int(t_lr['bootstrap_atlanan']) == 0, 'tek sınıflı yeniden örnekleme yok')
+kontrol(float(seed_sd['F1']) == 0 and float(seed_sd['Accuracy']) == 0, 'eşiğe bağlı metrikler üç seed\'de aynı')
+h_tp = hata[hata['grup'] == 'TP'].iloc[0]
+h_fn = hata[hata['grup'] == 'FN'].iloc[0]
+h_fp = hata[hata['grup'] == 'FP'].iloc[0]
+h_tn = hata[hata['grup'] == 'TN'].iloc[0]
+kontrol(h_tp['pdays_999_orani'] == 0 and h_fp['pdays_999_orani'] == 0 and
+        h_fn['pdays_999_orani'] == 1 and h_tn['pdays_999_orani'] == 1, 'tahminler pdays kuralıyla birebir örtüşüyor')
+kontrol(cfg['scaler'] == 'robust', 'nihai konfigürasyon RobustScaler kullanıyor')
+kontrol(h_fn['olasilik_ort'] > h_tn['olasilik_ort'], 'FN ortalama olasılığı TN\'den yüksek')
+
 g = []   # HTML gövdesi parça parça ekleniyor
 
 g.append('''
@@ -306,24 +419,25 @@ g.append('<p>UCI Bank Marketing veri setinin [1, 2] yalnızca <i>bank-additional
 g.append(tablo(t_veri, 'Veri seti, sınıf dağılımı, eksik ve özel kodlu değerler.'))
 g.append(tablo(t_sayisal, 'Sayısal özelliklerin tanımlayıcı istatistikleri (geliştirme kümesi).'))
 g.append('<p><b>Sınıf dağılımı (Şekil 1):</b> Geliştirme kümesinde ' + str(n_neg) + ' negatif ve ' + str(n_poz) +
-         ' pozitif gözlem var; yaklaşık 8 negatife 1 pozitif düşüyor. Çoğunluk sınıfı modeli yaklaşık 0.89 accuracy alır; '
-         'rastgele sıralamanın AP değeri ise pozitif oranı kadardır (yaklaşık 0.11). AP değerleri bu taban düzeye göre '
-         'yorumlanmalıdır.</p>')
+         ' pozitif gözlem var; bir pozitife ' + format(neg_poz_orani, '.1f') + ' negatif düşüyor. Çoğunluk sınıfı modeli ' +
+         f2(cogunluk_acc) + ' accuracy alır; rastgele sıralamanın AP değeri ise pozitif oranı kadardır (' +
+         f2(poz_yuzde / 100) + '). AP değerleri bu taban düzeye göre yorumlanmalıdır.</p>')
 g.append('<p><b>Eksik ve özel kodlar:</b> Gerçek eksik değer yok; eksik bilgi "unknown" koduyla tutuluyor ve en çok '
          '<i>default</i> sütununda görülüyor. "unknown" ayrı bir kategori olarak bırakıldı: en sık sınıfla doldurmak '
          '<i>default</i> sütunundaki bilginin neredeyse tamamını silerdi. Bu karar hedefle ilişkiye bakılmadan, yalnızca '
          'frekanslara göre verildi. <i>pdays</i> = 999 ("daha önce temas yok") satırların %' + f2(ozel['yuzde'][0]) +
-         '\'inde görülüyor ve silinmedi. <i>duration</i> çıkarıldıktan sonra 19 satır birbirinin aynısı oluyor; müşteri '
-         'kimliği olmadığı için bunlar ayrı gözlem olarak tutuldu. Test satırlarının 3\'ünün özellikleri geliştirme '
-         'kümesinde bire bir bulunuyor.</p>')
-g.append('<p><b>Dağılımlar (Şekil 3 ve 4):</b> <i>campaign</i> sağa çarpık ve uzun kuyruklu (medyan 2, maksimum 35). Ekonomik '
+         '\'inde görülüyor ve silinmedi. <i>duration</i> çıkarıldıktan sonra bire bir aynı olan tekrar satır sayısı ' +
+         str(n_kopya) + '; müşteri kimliği olmadığı için bunlar ayrı gözlem olarak tutuldu. Özellikleri geliştirme '
+         'kümesinde bire bir bulunan test satırı sayısı ' + str(n_test_ortak) + '.</p>')
+g.append('<p><b>Dağılımlar (Şekil 3 ve 4):</b> <i>campaign</i> sağa çarpık ve uzun kuyruklu (medyan ' +
+         format(campaign['medyan'], '.0f') + ', maksimum ' + format(campaign['max'], '.0f') + '). Ekonomik '
          'göstergeler az sayıda farklı değer alıyor ve çok tepeli; çünkü müşteriye değil, görüşmenin dönemine aitler. '
          'Özelliklerin ölçekleri birbirinden çok farklı olduğu için ölçekleme zorunlu. <i>pdays</i> ve <i>previous</i> '
          'için IQR = 0; bu yüzden IQR kuralı çoğunluk değerinden farklı her satırı "aykırı" diye işaretliyor ve '
          'RobustScaler bu iki özelliği ölçeklemeden bırakıyor. Bu değerler hata değil, anlamlı bilgi olduğu için satır '
          'silinmedi; aykırı değer işlemi olarak yalnızca fit alt kümesinde öğrenilen %1–%99 kırpması değerlendirildi.</p>')
 g.append('<p><b>Korelasyon (Şekil 2):</b> <i>emp.var.rate</i>, <i>euribor3m</i> ve <i>nr.employed</i> birbirleriyle çok '
-         'yüksek korelasyonlu (r = 0.90–0.97). Sınıflar betimsel olarak en çok bu göstergelerde ve <i>poutcome</i> '
+         'yüksek korelasyonlu (r = ' + f2(min(eko_kor)) + '–' + f2(max(eko_kor)) + '). Sınıflar betimsel olarak en çok bu göstergelerde ve <i>poutcome</i> '
          'değişkeninde ayrışıyor. Hedefle ilişkiye bakılarak hiçbir özellik elenmedi; bütün modellerde 19 girdi kullanıldı.</p>')
 g.append('<div class="ikili">' + sekil('eda_sinif_dagilimi.png', 'Geliştirme kümesinde sınıf dağılımı.', 62) +
          sekil('eda_korelasyon.png', 'Sayısal özelliklerin korelasyon matrisi.', 88) + '</div>')
@@ -361,7 +475,7 @@ g.append('<p><b>Kat içi ön işleme:</b> Her eğitimde iç eğitim verisi %85 f
          'ölçekler ve uç değerlere daha duyarlıdır. İkisi aynı işlem değildir.</p>')
 g.append('<p><b>MLP ve eğitim kontrolü (Şekil 6):</b> Model PyTorch ile kuruldu; gizli katmanlarda ReLU (otomatik aramada '
          'ReLU veya tanh), çıkışta tek bir logit var. Eğitim kaybı BCEWithLogitsLoss; olasılık için sigmoid, sınıf için '
-         '0.50 eşiği kullanıldı. Bir Linear(giriş, çıkış) katmanı giriş × çıkış + çıkış parametre içerir: 60 girdili bir '
+         '0.50 eşiği kullanıldı. Bir Linear(giriş, çıkış) katmanı giriş × çıkış + çıkış parametre içerir: ' + str(girdi_m1) + ' girdili bir '
          'fit alt kümesinde M1 için ' + str(p_m1) + ', M5 için ' + str(p_m5) + ' parametre. Eğitim en fazla 150 epoch sürer. '
          'Her epoch sonunda izleme alt kümesinin BCE kaybı hesaplanır; bu kayıp hem ReduceLROnPlateau zamanlayıcısını '
          '(factor = 0.5, patience = 5, min_lr = 1e-5) hem de erken durdurmayı (patience = 15) yönetir ve en iyi epoch\'un '
@@ -409,17 +523,21 @@ g.append('<p><b>Hipotezlerin değerlendirilmesi (Şekil 7):</b> Adayların üç 
                              m4['uc_katin_ortalamasi'], m5['uc_katin_ortalamasi'], m6['uc_katin_ortalamasi'])) + '–' +
          f3(max(m1['uc_katin_ortalamasi'], m2['uc_katin_ortalamasi'], m3['uc_katin_ortalamasi'],
                 m4['uc_katin_ortalamasi'], m5['uc_katin_ortalamasi'], m6['uc_katin_ortalamasi'])) +
-         ' aralığına sıkışıyor; iç katlar arası SD ise çoğu adayda 0.03–0.08. '
+         ' aralığına sıkışıyor; iç katlar arası SD ise ' + f3(manuel_sd.min()) + '–' + f3(manuel_sd.max()) +
+         ' aralığında (ortalama ' + f3(sd_ort) + '). '
          '<b>H1:</b> M1 ortalaması ' + f3(m1['uc_katin_ortalamasi']) + ', M4 ortalaması ' + f3(m4['uc_katin_ortalamasi']) +
-         '; yön üç dış katın ikisinde tutuyor, fark SD\'den küçük. Hipotezin "fark küçük" kısmı destekleniyor, '
+         '; M1\'in M4\'ten yüksek olduğu dış kat sayısı ' + str(h1_kat) + ' / ' + str(n_dis_kat) +
+         ', fark SD\'den küçük. Hipotezin "fark küçük" kısmı destekleniyor, '
          'StandardScaler\'ın üstünlüğü gösterilemiyor. '
          '<b>H2:</b> M5 ortalaması ' + f3(m5['uc_katin_ortalamasi']) + ', M1 ortalaması ' + f3(m1['uc_katin_ortalamasi']) +
-         '; büyük ağ AP\'yi artırmıyor. Ortalama en iyi epoch M5 için ' + format(m5['ort_en_iyi_epoch'], '.0f') +
-         ', M1 için ' + format(m1['ort_en_iyi_epoch'], '.0f') + ': büyük ağ yaklaşık yarı sürede aşırı öğrenmeye başlıyor (Şekil 8, dış kat 2). '
+         '; fark SD\'den küçük, büyük ağ AP\'yi anlamlı biçimde artırmıyor. Ortalama en iyi epoch M5 için ' +
+         format(m5['ort_en_iyi_epoch'], '.0f') + ', M1 için ' + format(m1['ort_en_iyi_epoch'], '.0f') +
+         ' (M5 / M1 oranı ' + f2(epoch_orani) + '): büyük ağ en iyi noktaya daha erken ulaşıyor ve daha erken aşırı '
+         'öğrenmeye başlıyor (Şekil 8, dış kat 2). '
          'Hipotez destekleniyor. '
          '<b>H3:</b> M3\'ün ortalama en iyi epoch\'u ' + format(m3['ort_en_iyi_epoch'], '.0f') + ' (M1: ' +
-         format(m1['ort_en_iyi_epoch'], '.0f') + '); M3\'ün 9 iç CV eğitiminin ' + str(m3_uyari) +
-         '\'sı 150 epoch sınırına ulaştı. Yavaş yakınsama açıkça destekleniyor. M3\'ün AP ortalaması (' +
+         format(m1['ort_en_iyi_epoch'], '.0f') + '); M3\'ün ' + str(n_m3_egitim) + ' iç CV eğitiminden 150 epoch sınırına '
+         'ulaşanların sayısı ' + str(m3_uyari) + '. Yavaş yakınsama açıkça destekleniyor. M3\'ün AP ortalaması (' +
          f3(m3['uc_katin_ortalamasi']) + ') M1 ve M2\'nin (' + f3(m1['uc_katin_ortalamasi']) + ', ' +
          f3(m2['uc_katin_ortalamasi']) + ') altında, ama fark SD\'den küçük. Adam ile AdamW pratikte aynı. '
          '<b>M6:</b> Scheduler kapatıldığında sonuç M1 ile neredeyse aynı (' + f3(m6['uc_katin_ortalamasi']) +
@@ -434,8 +552,8 @@ g.append('<p><b>Hipotezlerin değerlendirilmesi (Şekil 7):</b> Adayların üç 
 g.append('<p><b>Süreler ve uyarılar:</b> Manuel adaylarda bir SGD eğitimi ortalama ' + f2(sgd_m['ort_sure_sn']) +
          ' sn, bir AdamW eğitimi ' + f2(adamw_m['ort_sure_sn']) + ' sn sürdü; fark SGD\'nin daha fazla epoch çalışmasından '
          '(ortalama ' + format(sgd_m['ort_durma_epoch'], '.0f') + ' epoch\'a karşı ' + format(adamw_m['ort_durma_epoch'], '.0f') +
-         ') kaynaklanıyor. 108 iç CV eğitiminin ' + str(uyari_sayisi) + '\'si 150 epoch sınırına ulaştığı için uyarı verdi (' +
-         str(m3_uyari) + '\'sı M3); sayısal hata veren eğitim olmadı. Deneyler GPU olmadan, Intel Core i5-6300U işlemcili '
+         ') kaynaklanıyor. ' + str(n_ic_egitim) + ' iç CV eğitiminden 150 epoch sınırına ulaştığı için uyarı verenlerin sayısı ' +
+         str(uyari_sayisi) + ' (M3: ' + str(m3_uyari) + '); sayısal hata veren eğitim olmadı. Deneyler GPU olmadan, Intel Core i5-6300U işlemcili '
          '(4 mantıksal çekirdek, 8 GB RAM) bir dizüstü bilgisayarda çalıştırıldı.</p>')
 g.append(sekil('nested_egitim_egrileri.png', 'Dış kat yeniden eğitimleri: eğitim (fit) kaybı, erken durdurma izleme kaybı ve epoch bazında öğrenme oranı.', 100))
 
@@ -446,15 +564,16 @@ g.append('<p>Tablo 5 her dış kattaki ham sonuçları, Tablo 6 ve Şekil 9 üç
 g.append(tablo(t_dis, 'Manuel arama, otomatik arama ve referans modellerin her dış kattaki sonuçları (eşik = 0.50).', 'kucuk'))
 g.append(tablo(t_dis_ozet, 'Dış CV özeti: ortalama ± SD (n = 3 dış kat). Süre: arama ve yeniden eğitimin dış kat başına ortalaması.', 'kucuk'))
 g.append(sekil('nested_dis_cv_karsilastirma.png', 'Dış CV sonuçları: arama yöntemleri ve referans modeller (ortalama ± SD, n = 3).', 88))
-g.append('<p><b>Yorum.</b> (1) Üç öğrenen yöntem de çoğunluk sınıfı modelinin çok üzerinde: AP yaklaşık dört katı. Accuracy '
-         'dört yöntemde de 0.89–0.90 olduğu için ayırt edici değil. (2) Manuel ve otomatik arama arasında fark yok: AP ' +
+g.append('<p><b>Yorum.</b> (1) Üç öğrenen yöntem de çoğunluk sınıfı modelinin çok üzerinde: manuel aramanın AP değeri onun ' + format(ap_kati, '.1f') + ' katı. Accuracy '
+         'dört yöntemde de ' + f2(acc_min) + '–' + f2(acc_max) + ' olduğu için ayırt edici değil. (2) Manuel ve otomatik arama arasında fark yok: AP ' +
          pm(d_man['AP_ort'], d_man['AP_sd']) + ' ve ' + pm(d_oto['AP_ort'], d_oto['AP_sd']) + '; ROC-AUC ikisinde de ' +
          f3(d_man['ROC_AUC_ort']) + '. Aynı aday bütçesiyle aynı performansa ulaşıldı; otomatik arama, küçük batch size '
          'kullanan adaylar yüzünden daha uzun sürdü. (3) MLP, LogisticRegression\'ı geçemedi: LogisticRegression AP = ' +
          pm(d_lr['AP_ort'], d_lr['AP_sd']) + ', F1 = ' + pm(d_lr['F1_ort'], d_lr['F1_sd']) + '. Farkların hepsi katlar arası '
-         'SD\'nin içinde. (4) Kat etkisi yöntem etkisinden büyük: aynı dış katta üç yöntemin AP değerleri birbirine çok '
-         'yakınken, katlar arasında yaklaşık 0.06 fark var. (5) 0.50 eşiğinde bütün modeller temkinli: Sensitivity '
-         'yaklaşık 0.20–0.22, Specificity 0.98.</p>')
+         'SD\'nin içinde. (4) Kat etkisi yöntem etkisinden büyük: aynı dış katta üç yöntemin AP değerleri arasındaki fark en çok ' +
+         f3(ayni_kat_fark) + ' iken, aynı yöntemin dış katlar arasındaki AP farkı ortalama ' + f3(katlar_arasi_fark) +
+         '. (5) 0.50 eşiğinde bütün modeller temkinli: Sensitivity ' + f2(sens_min) + '–' + f2(sens_max) +
+         ', Specificity ' + f2(spec_min) + '–' + f2(spec_max) + '.</p>')
 g.append('<p><b>Sınırlama.</b> Üç dış kat bağımsız tekrarlar değildir; eğitim kümeleri örtüşür. SD bir güven aralığı olarak '
          'yorumlanmamalıdır ve üç kat, belirsizliği ancak sınırlı ölçüde temsil eder. Dış CV sonuçları arama '
          '<i>yöntemlerinin</i> genelleme performansını gösterir; nihai konfigürasyon bu sonuçlara bakılarak seçilmedi.</p>')
@@ -505,19 +624,30 @@ g.append('<p><b>Hata analizi (Tablo 9).</b> Ana modelde False Positive = ' + str
          ' gözlemin tamamında <i>pdays</i> 999\'dan farklı, "no" tahmini alanların tamamında <i>pdays</i> = 999. Yani 0.50 '
          'eşiğinde model fiilen tek bir kural uyguluyor: daha önce temas kurulmuş ve gün sayısı kayıtlıysa "yes". '
          'Olası neden, nihai konfigürasyonun RobustScaler kullanmasıdır: <i>pdays</i> için IQR = 0 olduğundan bu özellik '
-         'ölçeklenmeden kalıyor (999 → 0, gerçek gün değerleri → yaklaşık −990) ve ağın çıktısına hâkim oluyor. Bu durum '
+         'ölçeklenmeden kalıyor (medyan 999 çıkarıldığı için 999 → 0, gerçek gün değerleri → gün sayısı − 999) ve ağın '
+         'çıktısına hâkim oluyor. Bu durum '
          'keşifsel analizde öngörülmüştü (H4), ama iç CV AP değeri bu adayı cezalandırmadı; çünkü AP sıralamayı ölçer ve '
-         'bu kural pozitifleri sıralamada üste taşır. False Positive\'ler çoğunlukla önceki kampanyada olumlu yanıt '
-         'vermiş ama bu kez reddetmiş müşteriler. False Negative\'ler ise geçmiş kampanya bilgisi olmayan müşteriler; '
-         'model bunlara True Negative\'lerden daha yüksek olasılık veriyor, ama 0.50 eşiğinin altında kalıyorlar.</p>')
+         'bu kural pozitifleri sıralamada üste taşır. False Positive\'lerde <i>poutcome</i> = success oranı %' +
+         format(100 * h_fp['poutcome_success_orani'], '.0f') + ': bunlar önceki kampanyada '
+         'olumlu yanıt vermiş ama bu kez reddetmiş müşteriler. False Negative\'lerde bu oran %' +
+         format(100 * h_fn['poutcome_success_orani'], '.0f') + '; yani geçmiş kampanya başarısı kaydı olmayan müşteriler. '
+         'Model bunlara True Negative\'lerden daha yüksek olasılık veriyor (ortalama ' + f2(h_fn['olasilik_ort']) +
+         ' ve ' + f2(h_tn['olasilik_ort']) + '), ama 0.50 eşiğinin altında kalıyorlar.</p>')
 g.append('<p><b>Hiperparametre etkileri.</b> Kontrollü karşılaştırmalarda yalnızca iki etki net: daha büyük ağ daha erken '
          'aşırı öğreniyor (H2) ve aynı öğrenme oranında SGD + Momentum çok daha yavaş yakınsıyor (H3). Ölçekleme, '
          'optimizer türü (Adam ve AdamW) ve scheduler\'ın AP üzerindeki etkisi katlar arası değişkenlikten küçük. '
-         '<b>Optimizer davranışı.</b> Adam ve AdamW ilk 10–30 epoch\'ta en iyi noktaya ulaşırken SGD + Momentum 0.001 '
-         'öğrenme oranıyla 150 epoch\'u çoğu zaman tüketti; otomatik aramada SGD için daha yüksek bir öğrenme oranı '
-         'aralığı kullanılması bu yüzden gereklidir. <b>Aşırı öğrenme.</b> Erken durdurma ve en iyi ağırlıkların geri '
+         '<b>Optimizer davranışı.</b> Manuel adaylarda (öğrenme oranı 0.001) Adam ve AdamW\'nin ortalama en iyi epoch\'u ' +
+         format(adam_m.min(), '.0f') + '–' + format(adam_m.max(), '.0f') + ' arasında, SGD + Momentum\'unki ' +
+         format(sgd_m_epoch.min(), '.0f') + '–' + format(sgd_m_epoch.max(), '.0f') + ' arasında; SGD\'nin ' +
+         str(n_m3_egitim) + ' eğitiminden 150 epoch sınırına ulaşanların sayısı ' + str(m3_uyari) +
+         '. Otomatik aramada SGD için daha yüksek bir öğrenme oranı aralığı kullanılması bu yüzden gereklidir. '
+         'Otomatik adaylarda ortalama en iyi epoch, çekilen öğrenme oranı ve batch size\'a bağlı olarak ' +
+         format(oto_epoch.min(), '.0f') + '–' + format(oto_epoch.max(), '.0f') + ' arasında değişti. '
+         '<b>Aşırı öğrenme.</b> Erken durdurma ve en iyi ağırlıkların geri '
          'yüklenmesi sayesinde aşırı öğrenme sonuçlara yansımadı; izleme kaybı eğrileri bunu gösteriyor (Şekil 8). '
-         '<b>Gereksiz karmaşıklık.</b> Doğrusal bir model aynı performansı saniyenin onda biri sürede veriyor; bu veride '
+         '<b>Gereksiz karmaşıklık.</b> LogisticRegression bir dış katta ortalama ' + f2(lr_sure) + ' sn\'de eğitildi; '
+         'manuel aramanın seçtiği MLP\'nin yeniden eğitimi ortalama ' + f2(mlp_sure) + ' sn, aramanın tamamı dış kat başına ' +
+         f2(d_man['toplam_sure_sn_ort']) + ' sn sürdü. Dış CV AP değerleri ise aynı düzeyde; bu veride '
          'MLP\'nin ek kapasitesi bir kazanç sağlamadı.</p>')
 g.append('<p><b>Genelleme: dış CV, iç CV seçimi ve test.</b> Dış CV (otomatik arama yöntemi) AP = ' +
          pm(d_oto['AP_ort'], d_oto['AP_sd']) + ', nihai konfigürasyonun tüm geliştirme kümesindeki iç CV AP değeri ' +
